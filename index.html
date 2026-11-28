@@ -181,6 +181,8 @@ a.b{display:flex;align-items:center;justify-content:center;text-decoration:none;
 .cmp .k{font-weight:700;color:var(--purple-dark)}
 .cmp .v{font-size:.95rem;white-space:pre-wrap;overflow-wrap:anywhere}
 label.chk{display:flex;gap:.6rem;align-items:center;color:var(--ink)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + .8rem);z-index:60;background:var(--gold);color:var(--ink);border:2px solid #fff;
+  padding:.6rem 1rem;border-radius:999px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:calc(100% - 2rem);text-align:center}
 .viewbar{background:var(--gold);color:var(--ink);border-radius:1rem;padding:.7rem .9rem;margin:.6rem 0;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between}
 .viewbar span{font-size:.85rem}
 .viewbar .btns{margin-top:0;flex:1 1 12rem}
@@ -382,6 +384,21 @@ function save(){
     const en=idxEntry(activeId); if(en){Object.assign(en,{name:data.meta.name},rangeOf(data.days));}
     idx.lastOpened=activeId;saveIndex();
   }catch(e){storageOK=false;}
+}
+/* The trip happening today (the sample trip never counts) */
+function todayTripId(){
+  const t=iso(new Date());
+  const x=idx&&idx.trips.find(x=>x.first&&!/\(דוגמה\)/.test(x.name||'')&&!x.viewOf&&x.first<=t&&t<=x.last);
+  return x?x.id:null;
+}
+/* Back after more than an hour, while another trip is open: go to today's trip */
+function backToTodayTrip(){
+  const tid=todayTripId();if(!tid||tid===activeId)return false;
+  switchTrip(tid);
+  const n=document.createElement('div');n.className='toast';n.setAttribute('role','status');
+  n.textContent='עברתי לטיול של היום: '+((idxEntry(tid)||{}).name||'');
+  document.body.appendChild(n);setTimeout(()=>n.remove(),5000);
+  return true;
 }
 function switchTrip(id){
   saveTyping();save();activeId=id;data=null;load();idx.lastOpened=id;saveIndex();closeSheet();render();scrollToFocus();
@@ -638,7 +655,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 20</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 21</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -2214,7 +2231,9 @@ let userScrolled=false, hiddenAt=0;
 function focusIfIdle(){if(!userScrolled)scrollToFocus();}
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){saveTyping();hiddenAt=Date.now();}
-  else{refresh();if(hiddenAt&&Date.now()-hiddenAt>120000)scrollToFocus();}
+  else{const away=hiddenAt?Date.now()-hiddenAt:0;refresh();
+    if(away>3600000&&backToTodayTrip())return;
+    if(away>120000)scrollToFocus();}
 });
 window.addEventListener('pagehide',saveTyping);
 window.addEventListener('pageshow',x=>{if(x.persisted){refresh();scrollToFocus();}});
