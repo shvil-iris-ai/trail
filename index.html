@@ -42,6 +42,7 @@ body.hasclock{--clockh:2rem}
 body.hasclock main{padding-top:var(--clockh)}
 .clockbar{position:fixed;top:env(safe-area-inset-top,0px);inset-inline:0;z-index:6;height:2rem;display:flex;align-items:center;justify-content:center;gap:.8rem;
   background:var(--purple-dark);color:var(--white);font-size:.92rem;padding-inline:max(16px,env(safe-area-inset-left,0px))}
+.clockbar[hidden]{display:none}
 .clockbar b{font-weight:600}.clockbar span{opacity:.85}
 .dayhead{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--clockh));z-index:4;background:var(--purple);color:var(--white);border-radius:0 0 1.1rem 1.1rem;
   padding:.65rem max(16px,env(safe-area-inset-right,0px)) .7rem max(16px,env(safe-area-inset-left,0px));display:flex;align-items:center;justify-content:space-between;gap:.6rem}
@@ -240,6 +241,13 @@ a[href^="tel:"]{unicode-bidi:isolate;direction:ltr;white-space:nowrap;display:in
 .dmy input[type="text"]{flex:1;min-width:0;text-align:right}
 .dmybtn{flex:none;background:var(--lilac-light);border:0;border-radius:.6rem;width:2.6rem;height:2.6rem;font-size:1.15rem;cursor:pointer}
 .dmyhide{position:absolute;inset-inline-start:0;bottom:0;width:2.6rem!important;height:1px!important;opacity:0;pointer-events:none;border:0!important;padding:0!important}
+.ctxfull summary{cursor:pointer;color:var(--purple);font-size:.88rem}.ctxfull p{font-size:.85rem;overflow-wrap:anywhere;background:var(--paper);border-radius:.6rem;padding:.4rem .6rem}
+.ctxfull mark{background:var(--gold);color:var(--ink);border-radius:.2rem;padding:0 .15rem}
+.daypick{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.4rem}
+.dp{display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;text-align:start;background:var(--white);border:2px solid var(--lilac-light);border-radius:.8rem;padding:.4rem .6rem;font:inherit;color:var(--ink);cursor:pointer;min-width:0}
+.dp b{color:var(--purple-dark);font-size:.9rem;white-space:nowrap}.dp>span{font-size:.85rem;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dp.on{border-color:var(--purple);background:var(--lilac-light)}.dp.today{border-color:var(--gold)}
+.day{scroll-margin-top:var(--clockh)}
 .recline{margin:.3rem 0 0;background:var(--lilac-light);color:var(--purple-dark);border-radius:.8rem;padding:.45rem .7rem;font-size:.92rem}
 .sudgrid .rowh small{display:block;writing-mode:horizontal-tb;transform:rotate(180deg);font-size:.7rem;margin-top:.2rem}
 .sudgrid .rowh small.ok{color:var(--purple)}
@@ -281,6 +289,7 @@ label.chk input{width:1.4rem;height:1.4rem;flex:none}
 <main id="main"></main>
 <nav>
   <button class="b" id="prevDay" type="button">יום קודם</button>
+  <button class="b" id="daysBtn" type="button" style="flex:none;padding:0 .8rem" aria-label="מעבר לתאריך">📅</button>
   <button class="b" id="menuBtn" type="button" style="flex:none;padding:0 1rem">תפריט</button>
   <button class="b" id="nextDay" type="button">יום הבא</button>
 </nav>
@@ -764,7 +773,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 39</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 41</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -777,6 +786,18 @@ function scrollToFocus(){
   const days=sortedDays(),today=iso(new Date());
   const target=days.find(d=>d.date>=today)||days[days.length-1];
   const s=document.getElementById('day-'+target.date); if(s)s.scrollIntoView({block:'start'});
+}
+/* Quick jump to any day of the trip, grouped by place */
+function goToDay(ds){closeSheet();const s=document.getElementById('day-'+ds);if(s){s.scrollIntoView({block:'start'});setTimeout(updateNav,60);}}
+function openDayPicker(){
+  const days=sortedDays(),today=iso(new Date()),cur=(document.querySelectorAll('.day')[visibleIdx()]||{}).id||'';
+  const groups=[];days.forEach((d,i)=>{const c=d.city||'';const g=groups[groups.length-1];if(g&&g.city===c)g.days.push([i,d]);else groups.push({city:c,days:[[i,d]]});});
+  const inTrip=days.length&&today>=days[0].date&&today<=days[days.length-1].date;
+  openSheet(`<h3>📅 מעבר לתאריך</h3>
+    <div class="btns"><button class="b p" data-act="goDay" data-date="${days[0]?days[0].date:''}" type="button">🏁 לתחילת הטיול</button>${inTrip?`<button class="b g" data-act="goDay" data-date="${today}" type="button">📍 היום</button>`:''}</div>
+    ${groups.map(g=>`<h4>${esc(g.city||'—')}</h4><div class="daypick">${g.days.map(([i,d])=>`<button class="dp ${'day-'+d.date===cur?'on':''} ${d.date===today?'today':''}" data-act="goDay" data-date="${d.date}" type="button">
+      <b>יום ${i+1} · <span dir="ltr">${+d.date.slice(8)}.${+d.date.slice(5,7)}</span></b><span>${esc(d.title||'')}</span></button>`).join('')}</div>`).join('')}`);
+  const on=panel.querySelector('.dp.on');if(on)on.scrollIntoView({block:'center'});
 }
 function visibleIdx(){
   const secs=[...document.querySelectorAll('.day')];let idx=0;
@@ -2771,7 +2792,9 @@ const SUD_TEMPLATES={
       [['נעלי הליכה / טרק (עלייך בטיסה)','1'],['סניקרס נקיות / נעלי ערב שטוחות','1'],['גיבוטים','1']]],
     jokers:['כובע מצחייה','שעון / תכשיט בולט','צעיף גדול (שמיכה בטיסה, שיק בערב)']}
 };
-const SWATCHES=['#1F2A44','#2E2E2E','#FFFFFF','#E8DCC8','#C9B79C','#8A8F98','#6B4F3A','#5B6B3A','#7A1F2B','#2F6E8E','#C76B4A','#E7C14A','#9C6ADE','#E58FA7'];
+const SWATCHES=['#1F2A44','#2B4DA0','#4A86D8','#A9C9F2','#3B5B7C','#2F6E8E','#2E2E2E','#FFFFFF','#E8DCC8','#C9B79C','#8A8F98','#6B4F3A','#5B6B3A','#7A1F2B','#C76B4A','#E7C14A','#9C6ADE','#E58FA7'];
+const SW_NAMES={'#1F2A44':'כחול כהה','#2B4DA0':'כחול','#4A86D8':'כחול בהיר','#A9C9F2':'תכלת','#3B5B7C':'ג׳ינס','#2F6E8E':'כחול-טורקיז','#2E2E2E':'שחור','#FFFFFF':'לבן','#E8DCC8':'שמנת','#C9B79C':'בז׳',
+  '#8A8F98':'אפור','#6B4F3A':'חום','#5B6B3A':'זית','#7A1F2B':'בורדו','#C76B4A':'טרקוטה','#E7C14A':'חרדל','#9C6ADE':'סגול','#E58FA7':'ורוד'};
 function newSudoku(key){
   const t=SUD_TEMPLATES[key];
   return {tpl:key,cols:t.cols.slice(),rows:t.rows.slice(),palette:['#1F2A44','#E8DCC8','#2F6E8E'],daily:false,
@@ -2838,19 +2861,23 @@ function sudCell(r,ci){
   const colorBtns=[...s.palette.map((x,i)=>[x,['בסיס','בסיס','טוויסט'][i]]),...SWATCHES.filter(x=>!s.palette.includes(x)).map(x=>[x,''])];
   openSheet(`<h3>${esc(s.rows[r])} · ${esc(s.cols[ci])}</h3><form id="cellForm">
     <label class="f">הפריט<input name="name" value="${esc(c.name)}"></label>
-    <h4>צבע</h4><div class="swatches">${colorBtns.map(([x,l],i)=>`<label class="swl"><input type="radio" name="color" value="${x}" ${c.color===x?'checked':''}><span class="sw" style="background:${x}"></span>${l?`<small>${l}</small>`:''}</label>`).join('')}
+    <h4>צבע</h4><div class="swatches">${colorBtns.map(([x,l],i)=>`<label class="swl" title="${esc(SW_NAMES[x]||x)}"><input type="radio" name="color" value="${x}" ${c.color===x?'checked':''}><span class="sw" style="background:${x}"></span>${l?`<small>${l}</small>`:''}</label>`).join('')}
+      <label class="swl" title="צבע אחר"><input type="radio" name="color" id="cellCustomR" value="${c.color&&!colorBtns.some(([x])=>x===c.color)?c.color:'#888888'}" ${c.color&&!colorBtns.some(([x])=>x===c.color)?'checked':''}><span class="sw custom" id="cellCustomS" style="background:${c.color&&!colorBtns.some(([x])=>x===c.color)?c.color:'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)'}"></span><small>אחר</small><input type="color" id="cellCustom" class="dmyhide" value="${c.color&&/^#[0-9a-f]{6}$/i.test(c.color)?c.color:'#2b4da0'}"></label>
       <label class="swl"><input type="radio" name="color" value="" ${!c.color?'checked':''}><span class="sw none">–</span></label></div>
     <div class="pair"><label class="f">כמות${c.auto?' (אוטומטי: אחת לכל יומיים)':''}<input name="qty" value="${esc(String(cellQty(c)))}" inputmode="numeric"></label><label class="f">משקל ליחידה, ק״ג<input name="weight" value="${esc(c.weight||'')}" inputmode="decimal" dir="ltr"></label></div>
     <label class="f">איפה נארז<select name="bag">${bo('personal')}${bo('trolley')}${bo('suitcase')}</select></label>
     <label class="f chk"><input type="checkbox" name="packed" ${c.packed?'checked':''}> נארז ✓</label>
     <div class="btns" style="margin-top:1rem"><button class="b p" type="submit">שמירה</button></div></form>`);
+  const cc=document.getElementById('cellCustom'),cr=document.getElementById('cellCustomR'),cs=document.getElementById('cellCustomS');
+  document.getElementById('cellCustomS').addEventListener('click',ev=>{ev.preventDefault();try{cc.showPicker();}catch(e){cc.click();}});
+  cc.addEventListener('input',()=>{cr.value=cc.value;cr.checked=true;cs.style.background=cc.value;});
   document.getElementById('cellForm').onsubmit=x=>{x.preventDefault();const f=Object.fromEntries(new FormData(x.target).entries());
     const q=f.qty.trim()||'1';if(c.auto&&q!==String(cellQty(c)))delete c.auto; /* a typed amount replaces the automatic one */
     Object.assign(c,{name:f.name.trim(),color:f.color||'',qty:c.auto?'1':q,weight:f.weight.trim(),bag:f.bag,packed:!!f.packed});save();openSudoku();};
 }
 function sudPal(i){
   const s=packMeta().sudoku;
-  openSheet(`<h3>צבע ${i<2?'בסיס':'דומיננטי'}</h3><div class="swatches">${SWATCHES.map(x=>`<button class="sw big" style="background:${x}" data-act="sudPalSet" data-i="${i}" data-c="${x}" type="button"></button>`).join('')}</div>`);
+  openSheet(`<h3>צבע ${i<2?'בסיס':'דומיננטי'}</h3><div class="swatches">${SWATCHES.map(x=>`<button class="sw big" style="background:${x}" title="${esc(SW_NAMES[x]||x)}" aria-label="${esc(SW_NAMES[x]||x)}" data-act="sudPalSet" data-i="${i}" data-c="${x}" type="button"></button>`).join('')}</div>`);
 }
 function sudJoker(i){
   const s=packMeta().sudoku;const isNew=i==='new';const j=isNew?{name:'',packed:false,bag:'suitcase',weight:''}:s.jokers[+i];
@@ -3251,7 +3278,8 @@ function findAmounts(text){
   const re=new RegExp(CUR_RE+'\\s?'+A+'|'+A+'\\s?'+CUR_RE,'gi');let mt;
   while((mt=re.exec(text))){const cur=normCur(mt[1]||mt[4]),raw=mt[2]||mt[3];const n=parseAmt(raw,cur);
     const pre=text.slice(Math.max(0,mt.index-10),mt.index);if(/(כ-?|~|≈|בערך\s?|about\s|approx\.?\s|ca\.\s?)$/i.test(pre))continue; /* "(כ-237$)" is an estimate of another amount */
-    if(n>0)out.push({cur,amount:n,at:mt.index,ctx:text.slice(Math.max(0,mt.index-60),mt.index+60)});}
+    if(n>0)out.push({cur,amount:n,at:mt.index,len:mt[0].length,ctx:text.slice(Math.max(0,mt.index-60),mt.index+60),
+      full:{pre:text.slice(Math.max(0,mt.index-450),mt.index),hit:mt[0],post:text.slice(mt.index+mt[0].length,mt.index+mt[0].length+450)}});}
   return out;
 }
 function guessStatus(t){if(/במקום|בהגעה|at the property|pay(ment)? (at|on) (the )?(property|arrival|hotel)|pay later|due at/i.test(t))return 'due';if(/deposit|מקדמה|down ?payment/i.test(t))return 'deposit';return 'paid';}
@@ -3264,9 +3292,9 @@ async function expScan(){
   const m=expMeta(),have=new Set((data.expenses||[]).map(x=>(x.link||'')+'|'+x.cur+'|'+num(x.amount))),skip=new Set(m.skipped),sug=[],seen=new Set();
   const add=g=>{const k=sugKey(g),k2=g.cur+'|'+g.amount;if(have.has(k)||skip.has(k)||seen.has(k2))return;seen.add(k2);sug.push(g);};
   for(const e of data.events.filter(e=>e.status!=='cancelled')){const t=[e.details,e.note].filter(Boolean).join('\n');
-    for(const a of findAmounts(t))add({link:'event:'+e.id,label:isFlight(e)?stopTitle(e):e.title,cur:a.cur,amount:a.amount,status:guessStatus(t),src:'מתוך פרטי התחנה',ctx:a.ctx,date:e.date});}
+    for(const a of findAmounts(t))add({link:'event:'+e.id,label:isFlight(e)?stopTitle(e):e.title,cur:a.cur,amount:a.amount,status:guessStatus(t),src:'מתוך פרטי התחנה',ctx:a.ctx,full:a.full,date:e.date});}
   for(const st of data.stays){const t=[st.notes,st.cancelPolicy].filter(Boolean).join('\n');
-    for(const a of findAmounts(t))add({link:'stay:'+st.id,label:st.name,cur:a.cur,amount:a.amount,status:guessStatus(t),src:'מתוך פרטי הלינה',ctx:a.ctx,date:st.checkinDate});}
+    for(const a of findAmounts(t))add({link:'stay:'+st.id,label:st.name,cur:a.cur,amount:a.amount,status:guessStatus(t),src:'מתוך פרטי הלינה',ctx:a.ctx,full:a.full,date:st.checkinDate});}
   let pdfFail=0;
   for(const d of (data.docs||[]).filter(d=>d.mime==='application/pdf')){
     let txt='';try{const orig=await photoGet('doc-'+d.id);if(orig)txt=await pdfText(orig);}catch(e){pdfFail++;continue;}
@@ -3275,7 +3303,7 @@ async function expScan(){
     const tot=amts.filter(a=>/total|סה[״"]כ|סך הכל|לתשלום|amount paid|grand/i.test(txt.slice(Math.max(0,a.at-50),a.at)));
     const pick=tot.length?tot:[amts.reduce((a,b)=>b.amount*(b.cur==='IDR'?0.0002:1)>a.amount*(a.cur==='IDR'?0.0002:1)?b:a)];
     const l=(d.links||[]).find(x=>/^(event|stay):/.test(x))||'';
-    for(const a of pick)add({link:l,label:l?expLinkName(l)||d.name:d.name,cur:a.cur,amount:a.amount,status:guessStatus(txt),src:'מתוך המסמך "'+d.name+'"',ctx:a.ctx,date:''});
+    for(const a of pick)add({link:l,label:l?expLinkName(l)||d.name:d.name,cur:a.cur,amount:a.amount,status:guessStatus(txt),src:'מתוך המסמך "'+d.name+'"',ctx:a.ctx,full:a.full,doc:d.id,date:''});
   }
   expSug=sug;expScanShow(pdfFail);
 }
@@ -3285,6 +3313,8 @@ function expScanShow(pdfFail){
     ${pdfFail?'<p class="warnline">⚠ חלק ממסמכי ה-PDF לא נקראו – צריך חיבור לאינטרנט בפעם הראשונה</p>':''}
     ${expSug.length?`<p class="locline">שום דבר לא נכנס לבד. לבדוק כל הצעה, לבחור מצב תשלום, ולהוסיף או לדלג.</p>`+expSug.map((g,i)=>g.done?'':`<div class="sug">
       <b>${esc(g.label)} · <span dir="ltr">${esc(fmtAmt(g.amount,g.cur))}</span></b><span class="m">${esc(g.src)}</span>
+      <details class="ctxfull"><summary>לראות את ההקשר המלא</summary><p dir="auto">${g.full?'…'+esc(g.full.pre.replace(/\s+/g,' '))+'<mark>'+esc(g.full.hit)+'</mark>'+esc(g.full.post.replace(/\s+/g,' '))+'…':esc(g.ctx)}</p>
+        ${g.doc?`<button class="b" data-act="openDoc" data-scope="trip" data-doc="${g.doc}" type="button">📄 לפתוח את המסמך</button>`:''}</details>
       <span class="ctx" dir="auto">…${esc(g.ctx.replace(/\s+/g,' '))}…</span>
       <select id="sgs${i}">${Object.entries(st).map(([k,v])=>`<option value="${k}" ${g.status===k?'selected':''}>${v}</option>`).join('')}</select>
       <div class="btns"><button class="b p" data-act="expTake" data-i="${i}" type="button">להוסיף</button><button class="b" data-act="expSkip" data-i="${i}" type="button">לדלג</button></div></div>`).join(''):'<p class="locline">לא נמצאו סכומים חדשים. סכומים שכבר נוספו או שדילגת עליהם לא מוצגים שוב.</p>'}
@@ -3587,6 +3617,7 @@ document.addEventListener('click',x=>{
   else if(a==='homeTravel')openHome(t.dataset.which);
   else if(a==='docs')openDocs();
   else if(a==='calOpen')openCal();
+  else if(a==='goDay')goToDay(ds);
   else if(a==='wx')openWx(ds);
   else if(a==='wxPlaces')openPlaces();
   else if(a==='wxFind')wxFind(t.dataset.city);
@@ -3739,6 +3770,7 @@ document.addEventListener('click',x=>{
 });
 document.addEventListener('keydown',x=>{if(x.key==='Escape'){saveTyping();if(!driver.hidden)driver.hidden=true;else if(!sheet.hidden)closeSheet();}});
 document.getElementById('prevDay').onclick=()=>jumpDay(-1);
+document.getElementById('daysBtn').onclick=()=>{saveTyping();openDayPicker();};
 document.getElementById('nextDay').onclick=()=>jumpDay(1);
 document.getElementById('menuBtn').onclick=()=>{saveTyping();openMenu();};
 
