@@ -181,6 +181,15 @@ a.b{display:flex;align-items:center;justify-content:center;text-decoration:none;
 .cmp .k{font-weight:700;color:var(--purple-dark)}
 .cmp .v{font-size:.95rem;white-space:pre-wrap;overflow-wrap:anywhere}
 label.chk{display:flex;gap:.6rem;align-items:center;color:var(--ink)}
+.docview{position:fixed;inset:0;z-index:70;background:var(--paper);display:flex;flex-direction:column}
+.docview[hidden]{display:none}
+.dvbar{display:flex;align-items:center;gap:.6rem;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + .5rem) 16px .5rem;background:var(--white);border-bottom:2px solid var(--lilac-light)}
+.dvbar b{flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dvbar .b{flex:none}
+.dvpages{flex:1;overflow:auto;padding:12px 8px calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;flex-direction:column;gap:10px;align-items:center}
+.dvpages img{width:100%;max-width:900px;height:auto;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.doclist{display:flex;flex-direction:column;gap:.5rem;margin-top:.4rem}
+.warnline{display:block;width:100%;text-align:right;background:#FFF4D6;border:2px solid var(--gold);color:var(--ink);border-radius:.8rem;padding:.5rem .7rem;font:inherit;font-size:.95rem;margin:.3rem 0}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + .8rem);z-index:60;background:var(--gold);color:var(--ink);border:2px solid #fff;
   padding:.6rem 1rem;border-radius:999px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:calc(100% - 2rem);text-align:center}
 .viewbar{background:var(--gold);color:var(--ink);border-radius:1rem;padding:.7rem .9rem;margin:.6rem 0;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between}
@@ -334,6 +343,7 @@ function addSampleExtras(){
     details:'',bgShort:'',bgMore:'',sources:'',status:d0<iso(new Date())?'done':'planned',note:'',travelMode:'car',travelMin:'30',travelEst:true,photos:[],updated:stamp()});
 }
 function normalize(){
+  if(!Array.isArray(data.docs))data.docs=[];
   if(!Array.isArray(data.alternatives))data.alternatives=defaultAlts();
   if(!Array.isArray(data.stays)){data.stays=[];addSampleExtras();}
   data.days.forEach(d=>{if(d.updated===undefined)d.updated=stamp();if(d.exported===undefined)d.exported='';});
@@ -564,7 +574,8 @@ function render(keepScroll){
   let html=`<section class="tripcard"><h1>${esc(data.meta.name)}</h1>
     <div class="range">${esc(fmtRange(rg.first,rg.last))} · ${rg.count} ${rg.count===1?'יום':'ימים'}</div>
     ${data.meta.notes?`<div class="notes">${esc(data.meta.notes)}</div>`:''}
-    <div class="btns"><button class="b" data-act="editTrip" type="button">${RO?'פרטי הטיול':'עריכת פרטי הטיול'}</button><button class="b" data-act="trips" type="button">הטיולים שלי</button></div></section>`;
+    ${docWarnings().map(w=>`<button class="warnline" data-act="docs" type="button">${esc(w)}</button>`).join('')}
+    <div class="btns">${RO?'':'<button class="b" data-act="docs" type="button">📄 מסמכים</button>'}<button class="b" data-act="editTrip" type="button">פרטי הטיול</button><button class="b" data-act="trips" type="button">הטיולים שלי</button></div></section>`;
   if(RO)html=`<section class="viewbar"><div><b>צפייה בטיול${data.meta.view.owner?' של '+esc(data.meta.view.owner):''}</b><br><span>עודכן ${esc(fmtWhen(data.meta.view.savedAt))}</span></div>
     <div class="btns"><button class="b g" data-act="viewRefresh" type="button">רענון</button><button class="b" data-act="installHelp" type="button">התקנה</button></div></section>`+html;
   html+='<button class="addday" data-act="newDay" data-pos="start" type="button">+ הוספת יום לפני תחילת הטיול</button>';
@@ -594,7 +605,7 @@ function render(keepScroll){
     if(i===0)html+=homeRow('start',day);
     items.forEach(it=>{
       if(it.stay){
-        html+=`<div class="row"><div class="mkcol"></div><button class="vstop" data-act="stay" data-sid="${it.stay.id}" type="button">${BED}<span><span class="t">${it.kind==='in'?'צ׳ק-אין':'צ׳ק-אאוט עד'} <span dir="ltr">${esc(it.t)}</span></span><br><span class="m">${esc(it.stay.name)}</span></span></button></div>`;
+        html+=`<div class="row"><div class="mkcol"></div><button class="vstop" data-act="stay" data-sid="${it.stay.id}" type="button">${BED}<span><span class="t">${it.kind==='in'?'צ׳ק-אין':'צ׳ק-אאוט עד'} <span dir="ltr">${esc(it.t)}</span></span><br><span class="m">${esc(it.stay.name)}${(!RO&&docsFor('stay',it.stay.id).length)?' · 📎':''}</span></span></button></div>`;
         return;
       }
       const e=it.e;
@@ -607,7 +618,7 @@ function render(keepScroll){
             <div class="t">${esc(stopTitle(e))}</div><div class="m">${isFlight(e)?stopMeta(e):esc(e.local)}</div>
             <div class="btns">
               <button class="b p" data-act="details" data-id="${e.id}" type="button">פרטים</button>
-              <button class="b" data-act="driver" data-id="${e.id}" type="button">לנהג</button>
+              <button class="b" data-act="driver" data-id="${e.id}" type="button">לנהג</button>${docBtn('event',e.id)}
               ${isToday?`<button class="b g" data-act="done" data-id="${e.id}" type="button">✓ היה</button>`:''}
             </div></div></section></div>`;
       }else{
@@ -616,7 +627,7 @@ function render(keepScroll){
         const tag=e.status==='cancelled'?`<span class="tag cancel">${e.replacedBy?'הוחלף':'בוטל'}</span>`:unmarked.has(e.id)?'<span class="tag" style="background:#EEE9F4;color:var(--ink-soft)">השעה עברה · לא סומן</span>':e.replaces?'<span class="tag changed">חלופה</span>':e.status==='changed'?'<span class="tag changed">השתנה</span>':'';
         html+=`<div class="row"><div class="mkcol">${mk}</div>
           <button class="stop ${cls}" data-act="details" data-id="${e.id}" type="button">
-            <span class="t">${isFlight(e)?'<span class="ico">'+PLANE+'</span>':''}${esc(stopTitle(e))}</span><span class="m">${stopMeta(e)}${e.photos.length?' · '+e.photos.length+(e.photos.length===1?' תמונה':' תמונות'):''}</span>${tag}</button></div>`;
+            <span class="t">${isFlight(e)?'<span class="ico">'+PLANE+'</span>':''}${esc(stopTitle(e))}</span><span class="m">${stopMeta(e)}${e.photos.length?' · '+e.photos.length+(e.photos.length===1?' תמונה':' תמונות'):''}${(!RO&&docsFor('event',e.id).length)?' · 📎':''}</span>${tag}</button></div>`;
       }
       if(e.status!=='cancelled')prev=e;
     });
@@ -655,7 +666,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 21</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 22</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -730,7 +741,7 @@ function openDetails(id){
     ${e.bgMore?`<details class="more"><summary><b>פרטים מעניינים</b></summary><p>${esc(e.bgMore)}</p></details>`:''}
     ${e.sources?`<div class="src">${esc(e.sources)}</div>`:''}
     <div class="btns" style="margin-top:1rem">
-      <button class="b" data-act="driver" data-id="${e.id}" type="button">הצגה לנהג</button>
+      <button class="b" data-act="driver" data-id="${e.id}" type="button">הצגה לנהג</button>${docBtn('event',e.id)}
       <button class="b" data-act="${isFlight(e)?'editFlight':'edit'}" data-id="${e.id}" type="button">עריכה</button>
     </div>`);
   hydratePhotos(panel);
@@ -882,6 +893,7 @@ function openMenu(){
   const ss=syncState();
   openSheet(`<h3>תפריט</h3>
     <div class="chooser"><button class="b p" data-act="trips" type="button">${BED.replace('#6B3FA0','#FFFFFF').replace('#6B3FA0','#FFFFFF')}<span>הטיולים שלי</span></button></div>
+    ${RO?'':'<div class="chooser" style="margin-top:.5rem"><button class="b" data-act="docs" type="button"><span>📄 מסמכי הטיול והמסמכים שלי</span></button></div>'}
     ${RO?'':'<div class="chooser" style="margin-top:.5rem"><button class="b" data-act="share" type="button"><span>שיתוף הטיול הזה לצפייה'+(data.meta.share&&data.meta.share.fileId?' · משותף ✓':'')+'</span></button></div>'}
     <h4>הכתובת שלי</h4><p class="locline">נקודת היציאה והחזרה בכל טיול. נשמרת במכשיר הזה בלבד.</p>
     <div class="pair"><input id="homeAddr" value="${esc(myHome())}" placeholder="רחוב, מספר, עיר" dir="auto"><button class="b" data-act="saveHome" type="button" style="flex:none">שמירה</button></div>
@@ -1155,7 +1167,7 @@ function openStay(sid){
     </dl>
     <div class="locline" style="margin-top:.6rem">${hasLoc(st)?'נשמר מיקום ✓':'עוד לא נשמר מיקום למלון.'}</div>
     <div class="btns">
-      <button class="b" data-act="stayDriver" data-sid="${st.id}" type="button">הצגה לנהג</button>
+      <button class="b" data-act="stayDriver" data-sid="${st.id}" type="button">הצגה לנהג</button>${docBtn('stay',st.id)}
       <a class="b" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(pt(stayPoint(st)))}" target="_blank" rel="noopener">ניווט למלון</a>
     </div>
     <div class="btns"><button class="b" data-act="stayLoc" data-sid="${st.id}" type="button">המיקום שלי עכשיו</button>
@@ -1396,13 +1408,13 @@ async function gdPutTrip(fileId,folder,tid,trip){
 function syncable(d){
   return {meta:Object.assign({name:'',notes:''},d.meta||{}),
     days:(d.days||[]).map(x=>{const c=Object.assign({},x);delete c.exported;return c;}),
-    events:d.events||[],stays:d.stays||[],alternatives:d.alternatives||[]};
+    events:d.events||[],stays:d.stays||[],alternatives:d.alternatives||[],docs:(d.docs||[]).filter(x=>!x.localOnly)};
 }
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
-const COLLS=[['days',x=>x.date],['events',x=>x.id],['stays',x=>x.id],['alternatives',x=>x.id]];
+const COLLS=[['days',x=>x.date],['events',x=>x.id],['stays',x=>x.id],['alternatives',x=>x.id],['docs',x=>x.id]];
 /* Three-way merge, detail by detail. Returns the merged trip, the questions to ask, and counts. */
 function mergeTrips(L,R,B,tripName){
-  const out={meta:null,days:[],events:[],stays:[],alternatives:[]},conflicts=[];let got=0,sent=0;
+  const out={meta:null,days:[],events:[],stays:[],alternatives:[],docs:[]},conflicts=[];let got=0,sent=0;
   const mergeItem=(l,r,b,coll,key)=>{
     if(same(l,r))return l;
     if(b){
@@ -1459,17 +1471,18 @@ function ask(title,body,opts){
     panel.querySelectorAll('[data-syncans]').forEach(b=>b.onclick=()=>{pendingAsk=null;res(opts[+b.dataset.syncans].v);});
   });
 }
-const FIELD_HE={title:'שם',time:'שעה',date:'תאריך',local:'שם מקומי',address:'כתובת',localAddress:'כתובת מקומית',fromLocal:'שם השדה המקומי',email:'מייל',details:'פרטים',note:'מה באמת עשיתי',status:'מה קרה',
+const FIELD_HE={title:'שם',time:'שעה',date:'תאריך',local:'שם מקומי',address:'כתובת',localAddress:'כתובת מקומית',expiry:'בתוקף עד',links:'שיוך',localOnly:'רק במכשיר הזה',fromLocal:'שם השדה המקומי',email:'מייל',details:'פרטים',note:'מה באמת עשיתי',status:'מה קרה',
   travelMode:'דרך ההגעה',travelMin:'זמן ההגעה',travelNote:'פרטי המסלול',photos:'תמונות',summary:'סיכום היום',sub:'שורת משנה',type:'סוג היום',city:'עיר',
   name:'שם',notes:'הערות',phone:'טלפון',booking:'מספר הזמנה',cancelPolicy:'מדיניות ביטול',checkinDate:'תאריך כניסה',checkinTime:'שעת כניסה',
   checkoutDate:'תאריך יציאה',checkoutTime:'שעת יציאה',seat:'מושב',baggage:'כבודה',flightNo:'מספר טיסה',arrTime:'שעת נחיתה',airline:'חברת תעופה',
   lat:'מיקום על המפה',lng:'מיקום על המפה',used:'שימוש בחלופה',indoor:'בפנים או בחוץ',bgShort:'רקע',bgMore:'פרטים מעניינים',sources:'מקורות'};
-const COLL_HE={days:'יום',events:'תחנה',stays:'לינה',alternatives:'חלופה',meta:'פרטי הטיול'};
+const COLL_HE={days:'יום',events:'תחנה',stays:'לינה',alternatives:'חלופה',meta:'פרטי הטיול',docs:'מסמך'};
 function itemName(c){
   const x=c.l||c.r||{};
   if(c.coll==='days')return dayLabel(c.key)+(x.title?' · '+x.title:'');
   if(c.coll==='events')return (isFlight(x)?stopTitle(x):x.title||'')+(x.date?' · '+dayLabel(x.date):'');
   if(c.coll==='meta')return x.name||'';
+  if(c.coll==='docs')return x.name||'';
   return x.name||x.title||'';
 }
 function showVal(k,v){
@@ -1506,7 +1519,8 @@ function readTrip(id){try{const s=localStorage.getItem(tripKey(id));return s?JSO
 function readBase(id){try{const s=localStorage.getItem(baseKey(id));return s?JSON.parse(s):null;}catch(e){return null;}}
 function writeTripLocal(id,trip,keepFrom){
   const ex=new Map(((keepFrom&&keepFrom.days)||[]).map(d=>[d.date,d.exported||'']));
-  const full=Object.assign({},trip,{days:trip.days.map(d=>Object.assign({},d,{exported:ex.get(d.date)||''}))});
+  const keepLocal=((keepFrom&&keepFrom.docs)||[]).filter(d=>d.localOnly&&!(trip.docs||[]).some(x=>x.id===d.id));
+  const full=Object.assign({},trip,{docs:(trip.docs||[]).concat(keepLocal),days:trip.days.map(d=>Object.assign({},d,{exported:ex.get(d.date)||''}))});
   const keep=data;data=full;normalize();const fixed=data;data=keep;
   localStorage.setItem(tripKey(id),JSON.stringify(fixed));
   localStorage.setItem(baseKey(id),JSON.stringify(syncable(fixed)));
@@ -1519,7 +1533,7 @@ function step(t){const s=document.getElementById('syncStep');if(s)s.textContent=
 async function runSync(opts){
   if(syncing)return;syncing=true;
   saveTyping();save();
-  const report={trips:0,got:0,sent:0,newHere:0,newThere:0,photosUp:0,photosDown:0,removed:0,photoFail:0};
+  const report={trips:0,got:0,sent:0,newHere:0,newThere:0,photosUp:0,photosDown:0,removed:0,photoFail:0,docsUp:0,docsDown:0};
   try{
     syncProgress('בודקת מה יש בדרייב…');
     const folder=await gdFolder();
@@ -1617,6 +1631,9 @@ async function runSync(opts){
         }
       }catch(e){if(e&&e.kind&&e.kind!=='http')throw e;report.photoFail++;}
     }
+    step('בודקת מסמכים…');
+    await syncMyDocs(folder,report);
+    await syncDocFiles(folder,report);
     /* Shared trips: refresh their view copies */
     for(const en of idx.trips){
       if(en.noSync)continue;const t=readTrip(en.id);if(!t||!t.meta||!t.meta.share||!t.meta.share.fileId)continue;
@@ -1639,6 +1656,8 @@ async function runSync(opts){
     if(report.newHere)lines.push('טיולים חדשים שהגיעו מהדרייב: '+report.newHere+'.');
     if(report.newThere)lines.push('טיולים שהועלו לדרייב בפעם הראשונה: '+report.newThere+'.');
     if(report.photosUp||report.photosDown)lines.push('תמונות: '+report.photosUp+' הועלו, '+report.photosDown+' הורדו.');
+    if(report.docsUp||report.docsDown)lines.push('מסמכים: '+report.docsUp+' הועלו, '+report.docsDown+' הורדו.');
+    if(report.docFail)lines.push('⚠ '+report.docFail+' מסמכים לא עברו. הם יעברו בסנכרון הבא.');
     if(report.photoFail)lines.push('⚠ '+report.photoFail+' תמונות לא עברו. הן יעברו בסנכרון הבא.');
     if(report.views)lines.push(report.views===1?'עותק הצפייה של הטיול המשותף עודכן.':'עודכנו '+report.views+' עותקי צפייה.');
     if(report.removed)lines.push('טיולים שנמחקו מכאן: '+report.removed+'.');
@@ -1664,7 +1683,7 @@ function viewLink(fid){return location.origin+location.pathname+'?view='+encodeU
 function shareText(name,fid){return 'שיתפתי איתך לצפייה את הטיול "'+name+'". הקישור נפתח בטלפון או במחשב, בלי הרשמה ובלי התקנה:\n'+viewLink(fid);}
 function filterView(trip,o,photoMap){
   const t=JSON.parse(JSON.stringify(syncable(trip)));
-  delete t.meta.share;delete t.meta.view;
+  delete t.meta.share;delete t.meta.view;t.docs=[];
   if(!o.details)t.meta.notes='';
   t.events.forEach(e=>{
     if(!o.details)e.details='';
@@ -1860,7 +1879,7 @@ function travelViewSheet(id){
     <p>${esc(md.name)}${e.travelMin?' · '+fmtDur(e.travelMin):''}</p>${e.travelNote?`<p style="white-space:pre-wrap">${esc(e.travelNote)}</p>`:''}`);
 }
 const RO_BLOCK=new Set(['newDay','editDay','done','summary','exportDay','exportAll','add','status','swap','undoSwap','pickAlt','doSwap','addPhoto','delPhoto',
-  'myLoc','edit','editFlight','stayEdit','stayDel','stayLoc','travel','reset','addStop','addFlight','addStay','del','delDay','share','sharePublish','shareStop','updateTrip','pasteContact','fillContact']);
+  'myLoc','edit','editFlight','stayEdit','stayDel','stayLoc','travel','reset','addStop','addFlight','addStay','del','delDay','share','sharePublish','shareStop','updateTrip','pasteContact','fillContact','docs','addDocs','editDoc','delDoc','itemDocs']);
 
 /* ===== Leaving home and coming back =====
    The first day gets a travel line from home (or another starting point) to the first stop,
@@ -2076,6 +2095,268 @@ function deleteTripNow(){
   activeId=null;data=null;load();saveIndex();closeSheet();render();scrollToFocus();
 }
 
+/* ===== Documents =====
+   "My documents" (passport, licences) belong to every trip; each trip has its own documents too.
+   Files are kept in the device's photo store: the original file, plus each PDF page as a picture,
+   so documents open even without internet. Nothing here is ever part of a shared view. */
+const PDFJS_URL='https://unpkg.com/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+const PDFJS_WORKER='https://unpkg.com/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+const MYDOCS_KEY='trip-app-mydocs', DOCS_GONE='trip-app-docs-gone', MAX_PAGES=10;
+let pdfjsP=null;
+function loadPdfjs(){
+  if(pdfjsP)return pdfjsP;
+  pdfjsP=(async()=>{
+    const lib=await import(PDFJS_URL);
+    try{const code=await (await fetch(PDFJS_WORKER)).text();
+      lib.GlobalWorkerOptions.workerPort=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})),{type:'module'});}
+    catch(e){lib.GlobalWorkerOptions.workerSrc=PDFJS_WORKER;}
+    return lib;
+  })().catch(e=>{pdfjsP=null;throw e;});
+  return pdfjsP;
+}
+function dataUrlBytes(u){const b=atob(u.split(',')[1]||'');const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+async function pdfToPages(dataUrl){
+  const lib=await loadPdfjs();
+  const doc=await lib.getDocument({data:dataUrlBytes(dataUrl)}).promise;
+  const pages=[];let text='';
+  for(let i=1;i<=doc.numPages&&i<=MAX_PAGES;i++){
+    const pg=await doc.getPage(i);const v1=pg.getViewport({scale:1});
+    const vp=pg.getViewport({scale:Math.min(2.5,1400/v1.width)});
+    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:ctx,viewport:vp}).promise;
+    pages.push(c.toDataURL('image/jpeg',0.82));
+    try{const tc=await pg.getTextContent();text+=' '+tc.items.map(x=>x.str).join(' ');}catch(e){}
+  }
+  return {pages,total:doc.numPages,text};
+}
+function readAsDataUrl(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file);});}
+function shrinkImage(url,max){
+  return new Promise(res=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));
+    const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.85));};im.onerror=()=>res(url);im.src=url;});
+}
+/* Makes the page pictures of a document from its original file. Returns false when a PDF cannot be read right now (no internet the first time). */
+async function prepareDocPages(d,orig){
+  if(d.mime==='application/pdf'){
+    const r=await pdfToPages(orig);
+    for(let i=0;i<r.pages.length;i++)await photoPut('docp-'+d.id+'-'+i,r.pages[i]);
+    d.pages=r.pages.length;d.total=r.total;return r.text;
+  }
+  await photoPut('docp-'+d.id+'-0',await shrinkImage(orig,1800));d.pages=1;d.total=1;return '';
+}
+/* "My documents" */
+function myDocs(){try{const o=JSON.parse(localStorage.getItem(MYDOCS_KEY)||'{}');return Array.isArray(o.docs)?o.docs:[];}catch(e){return [];}}
+function saveMyDocs(list){try{localStorage.setItem(MYDOCS_KEY,JSON.stringify({docs:list}));}catch(e){}}
+function goneDocs(){try{return JSON.parse(localStorage.getItem(DOCS_GONE)||'[]');}catch(e){return [];}}
+function addGoneDoc(id){const g=goneDocs();if(!g.includes(id)){g.push(id);try{localStorage.setItem(DOCS_GONE,JSON.stringify(g));}catch(e){}}}
+function findDoc(scope,id){return (scope==='my'?myDocs():data.docs).find(d=>d.id===id);}
+function putDoc(scope,d){
+  if(scope==='my'){const l=myDocs();const i=l.findIndex(x=>x.id===d.id);if(i>=0)l[i]=d;else l.push(d);saveMyDocs(l);}
+  else{const i=data.docs.findIndex(x=>x.id===d.id);if(i>=0)data.docs[i]=d;else data.docs.push(d);save();}
+}
+/* Booking numbers already in the trip, to link uploaded documents automatically */
+function bookingTokens(s){
+  return S(s).toUpperCase().split(/[\s·,;:|()#]+/).map(t=>t.replace(/[.\-\/]/g,'')).filter(t=>/^[A-Z0-9]+$/.test(t)&&((t.length>=5&&/\d/.test(t))||(t.length===6&&/^[A-Z]+$/.test(t)&&t!=='TRAVEL')));
+}
+function linkCandidates(){
+  const out=[];
+  data.events.forEach(e=>{const tk=bookingTokens(e.booking);if(tk.length)out.push({t:'event',id:e.id,tk});});
+  data.stays.forEach(s=>{const tk=bookingTokens(s.booking);if(tk.length)out.push({t:'stay',id:s.id,tk});});
+  return out;
+}
+function autoLinks(text){
+  const flat=S(text).toUpperCase().replace(/[^A-Z0-9]/g,'');if(flat.length<5)return [];
+  return linkCandidates().filter(c=>c.tk.some(t=>flat.includes(t))).map(c=>({t:c.t,id:c.id}));
+}
+function linkName(l){
+  if(l.t==='stay'){const s=stayById(l.id);return s?'לינה: '+s.name:'';}
+  const e=ev(l.id);return e?stopTitle(e)+' · '+dayLabel(e.date):'';
+}
+function docsFor(t,id){return (data.docs||[]).filter(d=>(d.links||[]).some(l=>l.t===t&&l.id===id));}
+function docBtn(t,id){const n=docsFor(t,id).length;return (!RO&&n)?`<button class="b" data-act="itemDocs" data-t="${t}" data-id="${id}" type="button">📎 ${n===1?'מסמך':n+' מסמכים'}</button>`:'';}
+/* Expiry warnings for the open trip */
+function addMonths(dt,m){const d=new Date(dt+'T12:00:00');const day=d.getDate();d.setMonth(d.getMonth()+m);if(d.getDate()!==day)d.setDate(0);return iso(d);}
+function docWarnings(){
+  if(RO)return [];
+  const rg=rangeOf(data.days);if(!rg.first)return [];
+  const out=[];
+  myDocs().forEach(d=>{
+    if(!d.expiry)return;
+    const passport=/דרכון|passport/i.test(d.name);
+    const need=passport?addMonths(rg.first,6):rg.last;
+    if(d.expiry<need)out.push(`⚠ ${d.name}: בתוקף עד ${fmtDate(d.expiry)}.`+(passport?` לרוב המדינות צריך דרכון בתוקף 6 חודשים מתחילת הטיול – כאן עד ${fmtDate(need)}.`:' זה לפני סוף הטיול.'));
+  });
+  return out;
+}
+function fmtDate(s){const p=S(s).split('-');return p.length===3?(+p[2])+'.'+(+p[1])+'.'+p[0]:s;}
+/* Sheets */
+let docScope='trip';
+const docInput=document.createElement('input');docInput.type='file';docInput.multiple=true;docInput.accept='image/*,application/pdf';docInput.hidden=true;document.body.appendChild(docInput);
+function docRow(scope,d){
+  const sub=[];
+  if(scope==='my'&&d.expiry)sub.push('בתוקף עד '+fmtDate(d.expiry));
+  if(scope==='trip')(d.links||[]).forEach(l=>{const n=linkName(l);if(n)sub.push(n);});
+  if(d.localOnly)sub.push('רק במכשיר הזה');
+  if(d.total>d.pages)sub.push(d.pages+' מתוך '+d.total+' עמודים');
+  return `<button class="tripitem" data-act="openDoc" data-scope="${scope}" data-doc="${d.id}" type="button"><span class="t">📄 ${esc(d.name)}</span>${sub.length?`<span class="m">${esc(sub.join(' · '))}</span>`:''}</button>`;
+}
+function openDocs(){
+  const my=myDocs(),tr=data.docs||[],w=docWarnings();
+  openSheet(`<h3>מסמכי הטיול</h3>
+    ${w.map(x=>`<p class="warnline">${esc(x)}</p>`).join('')}
+    <h4>המסמכים שלי · לכל הטיולים</h4>
+    <div class="doclist">${my.length?my.map(d=>docRow('my',d)).join(''):'<p class="locline">עוד אין. כאן שומרים דרכון, רישיון נהיגה, תעודת צלילה וכדומה.</p>'}</div>
+    <div class="btns"><button class="b" data-act="addDocs" data-scope="my" type="button">+ מסמך קבוע</button></div>
+    <h4>המסמכים של הטיול הזה</h4>
+    <div class="doclist">${tr.length?tr.map(d=>docRow('trip',d)).join(''):'<p class="locline">עוד אין. אפשר להעלות כמה קבצים בבת אחת – אישורי מלונות, כרטיסי טיסה, ויזה.</p>'}</div>
+    <div class="btns"><button class="b g" data-act="addDocs" data-scope="trip" type="button">+ הוספת מסמכים לטיול</button></div>
+    <div class="saved" id="docMsg"></div>
+    <p class="locline">תמונות וקובצי PDF. המסמכים נשמרים במכשיר ונפתחים גם בלי אינטרנט, ולא עוברים לעולם בשיתוף לצפייה.</p>`);
+}
+docInput.addEventListener('change',async()=>{
+  const files=[...docInput.files];docInput.value='';if(!files.length)return;
+  const msg=t=>{const m=document.getElementById('docMsg');if(m)m.textContent=t;};
+  const added=[];let k=0;
+  for(const f of files){
+    k++;msg('מכינה '+k+' מתוך '+files.length+'…');
+    const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+    if(!isPdf&&!/^image\//.test(f.type)){added.push({name:f.name,err:'סוג קובץ לא נתמך – אפשר תמונה או PDF'});continue;}
+    const d={id:'d'+uid(),name:f.name.replace(/\.[^.]+$/,'').slice(0,60),mime:isPdf?'application/pdf':'image/jpeg',pages:0,total:0,links:[],localOnly:false,expiry:'',updated:stamp()};
+    try{
+      let orig=await readAsDataUrl(f);
+      if(!isPdf)orig=await shrinkImage(orig,2400);
+      await photoPut('doc-'+d.id,orig);
+      let text='',note='';
+      try{text=await prepareDocPages(d,orig);}catch(e){note='צריך אינטרנט פעם אחת כדי להכין את התצוגה – זה יקרה כשתפתחי אותו עם אינטרנט.';}
+      if(docScope==='trip'){d.links=autoLinks(text);}
+      putDoc(docScope,d);
+      added.push({d,note});
+    }catch(e){added.push({name:f.name,err:'לא הצלחתי לשמור את הקובץ'});}
+  }
+  render(true);
+  openSheet(`<h3>המסמכים נוספו</h3>${added.map(a=>a.err?`<p class="warnline">⚠ ${esc(a.name)}: ${esc(a.err)}</p>`:
+    `<div class="cmp"><div class="k">📄 ${esc(a.d.name)}</div><div class="v">${(a.d.links||[]).length?'שויך אוטומטית ל: '+esc(a.d.links.map(linkName).join(' · ')):(docScope==='trip'?'לא נמצא מספר הזמנה מתאים – נשאר בתיקיית הטיול':'נשמר במסמכים שלי')}</div>
+     ${a.note?`<div class="v">${esc(a.note)}</div>`:''}<div class="btns"><button class="b" data-act="editDoc" data-scope="${docScope}" data-doc="${a.d.id}" type="button">שם, שיוך ועוד</button></div></div>`).join('')}
+    <div class="btns" style="margin-top:1rem"><button class="b p" data-act="docs" type="button">לכל המסמכים</button></div>`);
+});
+/* Full-screen document view */
+let docView=null;
+async function openDoc(scope,id){
+  const d=findDoc(scope,id);if(!d)return;
+  if(!docView){docView=document.createElement('div');docView.className='docview';docView.hidden=true;document.body.appendChild(docView);}
+  docView.innerHTML=`<div class="dvbar"><button class="b" data-act="closeDoc" type="button">סגירה</button><b>${esc(d.name)}</b>
+    ${RO?'':`<button class="b" data-act="editDoc" data-scope="${scope}" data-doc="${d.id}" type="button">עריכה</button>`}</div><div class="dvpages" id="dvPages"><p class="locline">טוענת…</p></div>`;
+  docView.hidden=false;
+  let urls=[];
+  for(let i=0;i<(d.pages||0);i++){const u=await photoGet('docp-'+d.id+'-'+i);if(u)urls.push(u);}
+  const box=document.getElementById('dvPages');
+  if(!urls.length){
+    const orig=await photoGet('doc-'+d.id);
+    if(orig){try{box.innerHTML='<p class="locline">מכינה את התצוגה…</p>';await prepareDocPages(d,orig);putDoc(scope,d);
+      for(let i=0;i<d.pages;i++){const u=await photoGet('docp-'+d.id+'-'+i);if(u)urls.push(u);}}catch(e){}}
+  }
+  if(!urls.length){box.innerHTML=`<p class="warnline">${navigator.onLine?'⚠ לא הצלחתי להציג את המסמך.':'⚠ התצוגה של המסמך עוד לא הוכנה, וצריך אינטרנט פעם אחת כדי להכין אותה.'}</p>`;}
+  else box.innerHTML=urls.map((u,i)=>`<img src="${u}" alt="${esc(d.name)} – עמוד ${i+1}">`).join('')+(d.total>d.pages?`<p class="locline">מוצגים ${d.pages} עמודים מתוך ${d.total}. המסמך המלא – בכפתור למטה.</p>`:'');
+  box.insertAdjacentHTML('beforeend',`<div class="btns"><button class="b" data-act="docOriginal" data-scope="${scope}" data-doc="${d.id}" type="button">פתיחת הקובץ המקורי</button></div>`);
+}
+function closeDoc(){if(docView){docView.hidden=true;docView.innerHTML='';}}
+async function docOriginal(scope,id){
+  const d=findDoc(scope,id);if(!d)return;const u=await photoGet('doc-'+id);if(!u)return;
+  const blob=new Blob([dataUrlBytes(u)],{type:u.slice(5,u.indexOf(';'))||d.mime});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=d.name+(d.mime==='application/pdf'?'.pdf':'.jpg');a.target='_blank';
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},60000);
+}
+function itemDocs(t,id){
+  const list=docsFor(t,id);if(list.length===1){openDoc('trip',list[0].id);return;}
+  openSheet(`<h3>📎 מסמכים</h3><div class="doclist">${list.map(d=>docRow('trip',d)).join('')}</div>`);
+}
+function editDoc(scope,id){
+  const d=findDoc(scope,id);if(!d)return;closeDoc();
+  const linked=new Set((d.links||[]).map(l=>l.t+':'+l.id));
+  const opts=scope==='trip'?[...data.events.filter(isFlight).map(e=>({k:'event:'+e.id,n:'✈ '+stopTitle(e)+' · '+dayLabel(e.date)})),
+    ...data.stays.map(s=>({k:'stay:'+s.id,n:'🛏 '+s.name})),
+    ...data.events.filter(e=>!isFlight(e)).map(e=>({k:'event:'+e.id,n:e.title+' · '+dayLabel(e.date)}))]:[];
+  const first=opts.filter(o=>!o.k.startsWith('event:')||o.n.startsWith('✈')),rest=opts.filter(o=>!first.includes(o));
+  const box=o=>`<label class="f chk"><input type="checkbox" name="lk" value="${o.k}" ${linked.has(o.k)?'checked':''}> ${esc(o.n)}</label>`;
+  openSheet(`<h3>עריכת מסמך</h3><form id="docForm">
+    <label class="f">שם<input name="name" value="${esc(d.name)}" required></label>
+    ${scope==='my'?`<label class="f">בתוקף עד (לא חובה)<input type="date" name="expiry" value="${esc(d.expiry||'')}"></label>`:''}
+    ${scope==='trip'?`<h4>שיוך לטיסה, לינה או תחנה</h4><p class="locline">מסמך משויך מופיע גם בכרטיס עם 📎.</p>${first.map(box).join('')}
+      ${rest.length?`<details><summary class="locline">תחנות</summary>${rest.map(box).join('')}</details>`:''}`:''}
+    <label class="f chk"><input type="checkbox" name="localOnly" ${d.localOnly?'checked':''}> רק במכשיר הזה (לא עולה לדרייב)</label>
+    <div class="btns" style="margin-top:1rem"><button class="b p" type="submit">שמירה</button>
+    <button class="b r" type="button" data-act="delDoc" data-scope="${scope}" data-doc="${d.id}">מחיקה</button></div></form>`);
+  document.getElementById('docForm').onsubmit=x=>{x.preventDefault();const fd=new FormData(x.target);
+    const was=d.localOnly;
+    d.name=S(fd.get('name')).trim()||d.name;if(scope==='my')d.expiry=S(fd.get('expiry'));
+    if(scope==='trip')d.links=fd.getAll('lk').map(v=>{const i=v.indexOf(':');return {t:v.slice(0,i),id:v.slice(i+1)};});
+    d.localOnly=!!fd.get('localOnly');if(d.localOnly&&!was)addGoneDoc(d.id);
+    d.updated=stamp();putDoc(scope,d);render(true);openDocs();};
+}
+async function delDoc(scope,id,btn){
+  if(!btn.dataset.sure){btn.dataset.sure='1';btn.textContent='בטוחה? המסמך יימחק, ובסנכרון הבא גם מהדרייב';return;}
+  const d=findDoc(scope,id);if(!d)return;
+  if(scope==='my')saveMyDocs(myDocs().filter(x=>x.id!==id));else{data.docs=data.docs.filter(x=>x.id!==id);save();}
+  addGoneDoc(id);
+  for(let i=0;i<Math.max(d.pages||0,1);i++)await photoDel('docp-'+id+'-'+i);
+  await photoDel('doc-'+id);
+  render(true);openDocs();
+}
+
+/* Documents in the sync: "my documents" list, files up and down, and removal of deleted ones */
+async function idbKeys(){try{const db=await idb();return await new Promise((res,rej)=>{const r=db.transaction('photos','readonly').objectStore('photos').getAllKeys();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error);});}catch(e){return [];}}
+async function syncMyDocs(folder,report){
+  const L=myDocs(),Lsync=L.filter(d=>!d.localOnly);
+  const rem=await gdList('mydocs');const fid=rem[0]&&rem[0].id;let R=[];
+  if(fid){try{const b=JSON.parse(await gd('files/'+fid+'?alt=media',{text:true}));R=Array.isArray(b.docs)?b.docs:[];}catch(e){if(e&&e.kind)throw e;}}
+  let B=null;try{B=JSON.parse(localStorage.getItem(MYDOCS_KEY+'-base')||'null');}catch(e){}
+  const wrap=x=>({meta:{},days:[],events:[],stays:[],alternatives:[],docs:x});
+  const res=mergeTrips(wrap(Lsync),wrap(R),(fid&&B)?wrap(B):null,'המסמכים שלי');
+  let n=0;
+  for(const c of res.conflicts){n++;const a=await askConflict(c,n,res.conflicts.length,'');if(a==='cancel')throw new SyncErr('cancel');c.result=resolveConflict(c,a);}
+  const merged=finishMerge(res.trip).docs;
+  if(!fid||!same(merged,R)){
+    const mp=multipart(fid?{name:'שביל – המסמכים שלי.json'}:{name:'שביל – המסמכים שלי.json',mimeType:'application/json',parents:[folder],appProperties:{shvil:'mydocs'}},
+      new Blob([JSON.stringify({app:'trip-app',kind:'mydocs',version:1,savedAt:stamp(),docs:merged})],{type:'application/json'}));
+    await gd(fid?('files/'+fid+'?uploadType=multipart&fields=id'):'files?uploadType=multipart&fields=id',{upload:true,method:fid?'PATCH':'POST',headers:mp.headers,body:mp.body});
+  }
+  saveMyDocs(merged.concat(L.filter(d=>d.localOnly&&!merged.some(m=>m.id===d.id))));
+  try{localStorage.setItem(MYDOCS_KEY+'-base',JSON.stringify(merged));}catch(e){}
+  report.got+=res.got;report.sent+=res.sent;
+}
+async function syncDocFiles(folder,report){
+  const rd=await gdList('doc');const onDrive=new Map(rd.map(f=>[(f.appProperties||{}).did,f.id]));
+  for(const id of goneDocs()){if(onDrive.has(id)){try{await gd('files/'+onDrive.get(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});}catch(e){if(!(e.kind==='http'&&e.status===404))throw e;}onDrive.delete(id);}}
+  try{localStorage.setItem(DOCS_GONE,'[]');}catch(e){}
+  const all=[],keep=new Set();
+  myDocs().forEach(d=>{keep.add(d.id);if(!d.localOnly)all.push(d);});
+  for(const en of idx.trips){const t=readTrip(en.id);if(!t)continue;(t.docs||[]).forEach(d=>{keep.add(d.id);if(!en.noSync&&!d.localOnly)all.push(d);});}
+  let k=0;
+  for(const d of all){
+    k++;
+    try{
+      const orig=await photoGet('doc-'+d.id);
+      if(orig&&!onDrive.has(d.id)){
+        step('מעלה מסמך '+k+' מתוך '+all.length);
+        const mime=orig.slice(5,orig.indexOf(';'))||d.mime;
+        const mp=multipart({name:'מסמך – '+S(d.name).replace(/[\/\\]/g,'-')+(mime==='application/pdf'?'.pdf':'.jpg'),parents:[folder],appProperties:{shvil:'doc',did:d.id}},new Blob([dataUrlBytes(orig)],{type:mime}));
+        const up=await gd('files?uploadType=multipart&fields=id',{upload:true,method:'POST',headers:mp.headers,body:mp.body});onDrive.set(d.id,up.id);report.docsUp++;
+      }else if(!orig&&onDrive.has(d.id)){
+        step('מוריד מסמך '+k+' מתוך '+all.length);
+        const blob=await gd('files/'+onDrive.get(d.id)+'?alt=media',{blob:true});
+        const du=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(blob);});
+        await photoPut('doc-'+d.id,du);report.docsDown++;
+        try{await prepareDocPages(Object.assign({},d),du);}catch(e){}
+      }
+    }catch(e){if(e&&e.kind&&e.kind!=='http')throw e;report.docFail=(report.docFail||0)+1;}
+  }
+  /* Files of documents deleted on the other device are removed from this one too */
+  for(const key of await idbKeys()){
+    const m=String(key).match(/^docp?-(d[^-]+)/);if(m&&!keep.has(m[1]))await photoDel(key);
+  }
+}
+
 /* Export */
 function fileStamp(){const n=new Date(),z=v=>String(v).padStart(2,'0');return iso(n)+'-'+z(n.getHours())+z(n.getMinutes());}
 async function dayPayload(day){
@@ -2127,6 +2408,14 @@ document.addEventListener('click',x=>{
   if(a==='details')openDetails(id);
   else if(a==='share')openShare();
   else if(a==='homeTravel')openHome(t.dataset.which);
+  else if(a==='docs')openDocs();
+  else if(a==='addDocs'){docScope=t.dataset.scope||'trip';docInput.click();}
+  else if(a==='openDoc')openDoc(t.dataset.scope,t.dataset.doc);
+  else if(a==='closeDoc')closeDoc();
+  else if(a==='editDoc')editDoc(t.dataset.scope,t.dataset.doc);
+  else if(a==='delDoc')delDoc(t.dataset.scope,t.dataset.doc,t);
+  else if(a==='docOriginal')docOriginal(t.dataset.scope,t.dataset.doc);
+  else if(a==='itemDocs')itemDocs(t.dataset.t,t.dataset.id);
   else if(a==='saveHome')saveHomeAddr();
   else if(a==='pasteContact')pasteContact();
   else if(a==='fillContact')fillContact(t);
