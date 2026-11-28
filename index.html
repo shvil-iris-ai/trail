@@ -460,12 +460,17 @@ function flightCoversNight(ds){
 function nightOpen(day,isLast){
   return !isLast&&!day.noStay&&!stayForNight(day.date)&&!flightCoversNight(day.date);
 }
+function stayBooked(st){return !!(S(st.booking).trim()||st.booked);}
+function unbookedStays(){return data.stays.filter(st=>!stayBooked(st));}
+const NOTBOOKED='<span class="tag" style="background:#FFF4D6;color:var(--ink)">עוד לא מוזמן</span>';
 function openNights(){const ds=sortedDays();return ds.filter((d,i)=>nightOpen(d,i===ds.length-1));}
 function openNightsSheet(){
   const list=openNights();
   openSheet(`<h3>לילות בלי לינה</h3>${list.length?list.map(d=>`<div class="cmp"><div class="k">${esc(dayLabel(d.date))}</div><div class="v">${esc(d.title||'')}${d.city?' · '+esc(d.city):''}</div>
     <div class="btns"><button class="b g" data-act="nightAddStay" data-date="${d.date}" type="button">הוספת לינה</button><button class="b" data-act="noStay" data-date="${d.date}" type="button">לא צריך לינה</button></div></div>`).join(''):'<p>כל הלילות מכוסים ✓</p>'}
-    <p class="locline">לילה שיש בו טיסה נחשב מכוסה, וגם הלילה האחרון של הטיול.</p>`);
+    <p class="locline">לילה שיש בו טיסה נחשב מכוסה, וגם הלילה האחרון של הטיול.</p>
+    ${unbookedStays().length?`<h4>לינות שעוד לא מוזמנות</h4>${unbookedStays().map(st=>`<div class="cmp"><div class="k">${esc(st.name)}</div><div class="v">${esc(dayLabel(st.checkinDate))} – ${esc(dayLabel(st.checkoutDate))}</div>
+      <div class="btns"><button class="b" data-act="stayEdit" data-sid="${st.id}" type="button">עריכה: מספר הזמנה או "מוזמן"</button></div></div>`).join('')}`:''}`);
 }
 function stayForNight(ds){return data.stays.find(s=>s.checkinDate<=ds&&ds<s.checkoutDate)||null;}
 function morningStay(ds){return stayForNight(shiftDate(ds,-1));}
@@ -595,7 +600,8 @@ function render(keepScroll){
   let html=`<section class="tripcard"><h1>${esc(data.meta.name)}</h1>
     <div class="range">${esc(fmtRange(rg.first,rg.last))} · ${rg.count} ${rg.count===1?'יום':'ימים'}</div>
     ${data.meta.notes?`<div class="notes">${esc(data.meta.notes)}</div>`:''}
-    ${(()=>{if(RO)return '';const n=openNights().length;return n?`<button class="warnline" data-act="openNights" type="button">⚠ ${n===1?'לילה אחד':n+' לילות'} בלי לינה</button>`:'';})()}
+    ${(()=>{if(RO)return '';const n=openNights().length;const u=unbookedStays();return (n?`<button class="warnline" data-act="openNights" type="button">⚠ ${n===1?'לילה אחד':n+' לילות'} בלי לינה</button>`:'')
+      +(u.length?`<button class="warnline" data-act="openNights" type="button">⚠ ${u.length===1?'לינה אחת עוד לא מוזמנת: '+esc(u[0].name):u.length+' לינות עוד לא מוזמנות'}</button>`:'');})()}
     ${docWarnings().map(w=>`<button class="warnline" data-act="docs" type="button">${esc(w)}</button>`).join('')}
     <div class="btns">${RO?'':'<button class="b" data-act="docs" type="button">📄 מסמכים</button>'}<button class="b" data-act="editTrip" type="button">פרטי הטיול</button><button class="b" data-act="trips" type="button">הטיולים שלי</button></div></section>`;
   if(RO)html=`<section class="viewbar"><div><b>צפייה בטיול${data.meta.view.owner?' של '+esc(data.meta.view.owner):''}</b><br><span>עודכן ${esc(fmtWhen(data.meta.view.savedAt))}</span></div>
@@ -664,7 +670,7 @@ function render(keepScroll){
     const night=stayForNight(day.date);
     if(night){
       const tot=dayDiff(night.checkinDate,night.checkoutDate), k=dayDiff(night.checkinDate,day.date)+1;
-      html+=`<section class="stayrow"><button class="top" data-act="stay" data-sid="${night.id}" type="button">${BED}<span><span class="t">לינה: ${esc(night.name)}</span><br><span class="m">לילה ${k} מתוך ${tot}${night.address?' · '+esc(night.address):''}</span></span></button>
+      html+=`<section class="stayrow"><button class="top" data-act="stay" data-sid="${night.id}" type="button">${BED}<span><span class="t">לינה: ${esc(night.name)}</span>${(!RO&&!stayBooked(night))?' '+NOTBOOKED:''}<br><span class="m">לילה ${k} מתוך ${tot}${night.address?' · '+esc(night.address):''}</span></span></button>
         <div class="btns"><button class="b" data-act="stayDriver" data-sid="${night.id}" type="button">הצגה לנהג</button>
         <a class="b" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(pt(stayPoint(night)))}" target="_blank" rel="noopener">ניווט למלון</a></div></section>`;
     }
@@ -691,7 +697,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 23</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 24</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -1179,7 +1185,7 @@ function openStay(sid){
   const st=stayById(sid); if(!st)return;
   const tot=dayDiff(st.checkinDate,st.checkoutDate);
   openSheet(`<h3><span class="ico" style="display:inline-flex;width:1.4rem;margin-inline-end:.3rem">${BED}</span>${esc(st.name)}</h3>
-    <div class="m">${tot} ${tot===1?'לילה':'לילות'}</div>
+    <div class="m">${tot} ${tot===1?'לילה':'לילות'}${(!RO&&!stayBooked(st))?' · '+NOTBOOKED:''}</div>
     <dl class="finfo">
       ${st.local?`<dt>שם מקומי</dt><dd dir="ltr" style="text-align:right">${esc(st.local)}</dd>`:''}
       ${st.address?`<dt>כתובת</dt><dd dir="ltr" style="text-align:right">${esc(st.address)}</dd>`:''}
@@ -1216,6 +1222,7 @@ function openStayEdit(sid,date){
       <div class="pair"><label class="f">צ׳ק-אאוט<input type="date" name="checkoutDate" id="st_outD" value="${esc(st.checkoutDate)}" required></label>
         <label class="f">עד שעה<input type="time" name="checkoutTime" id="st_outT" value="${esc(st.checkoutTime)}"></label></div>
       <label class="f">קוד הזמנה<input name="booking" id="st_booking" value="${esc(st.booking)}" dir="ltr"></label>
+      <label class="f chk"><input type="checkbox" name="booked" ${st.booked?'checked':''}> מוזמן (גם בלי מספר הזמנה – למשל חבילה או אצל חברים)</label>
       <label class="f">מדיניות ביטול<input name="cancelPolicy" id="st_cancel" value="${esc(st.cancelPolicy)}"></label>
       <label class="f">הערות (ארוחת בוקר, חניה וכדומה)<textarea name="notes" id="st_notes">${esc(st.notes)}</textarea></label>
       <div class="saved" id="stMsg"></div>
@@ -1226,6 +1233,7 @@ function openStayEdit(sid,date){
     x.preventDefault();
     const f=Object.fromEntries(new FormData(x.target).entries());
     if(f.checkoutDate<=f.checkinDate){document.getElementById('stMsg').textContent='⚠ תאריך הצ׳ק-אאוט צריך להיות אחרי תאריך הצ׳ק-אין.';return;}
+    f.booked=!!f.booked;
     if(sid)Object.assign(st,f,{updated:stamp()});
     else data.stays.push(Object.assign({id:'s'+uid(),updated:stamp()},f));
     touchDay(f.checkinDate);save();closeSheet();render(true);
@@ -1499,7 +1507,7 @@ function ask(title,body,opts){
 }
 const FIELD_HE={title:'שם',time:'שעה',date:'תאריך',local:'שם מקומי',address:'כתובת',localAddress:'כתובת מקומית',expiry:'בתוקף עד',links:'שיוך',localOnly:'רק במכשיר הזה',fromLocal:'שם השדה המקומי',email:'מייל',details:'פרטים',note:'מה באמת עשיתי',status:'מה קרה',
   travelMode:'דרך ההגעה',travelMin:'זמן ההגעה',travelNote:'פרטי המסלול',photos:'תמונות',summary:'סיכום היום',sub:'שורת משנה',type:'סוג היום',city:'עיר',
-  name:'שם',notes:'הערות',phone:'טלפון',booking:'מספר הזמנה',cancelPolicy:'מדיניות ביטול',checkinDate:'תאריך כניסה',checkinTime:'שעת כניסה',
+  name:'שם',notes:'הערות',phone:'טלפון',booking:'מספר הזמנה',booked:'מוזמן',noStay:'לא צריך לינה',cancelPolicy:'מדיניות ביטול',checkinDate:'תאריך כניסה',checkinTime:'שעת כניסה',
   checkoutDate:'תאריך יציאה',checkoutTime:'שעת יציאה',seat:'מושב',baggage:'כבודה',flightNo:'מספר טיסה',arrTime:'שעת נחיתה',airline:'חברת תעופה',
   lat:'מיקום על המפה',lng:'מיקום על המפה',used:'שימוש בחלופה',indoor:'בפנים או בחוץ',bgShort:'רקע',bgMore:'פרטים מעניינים',sources:'מקורות'};
 const COLL_HE={days:'יום',events:'תחנה',stays:'לינה',alternatives:'חלופה',meta:'פרטי הטיול',docs:'מסמך'};
