@@ -236,6 +236,10 @@ a[href^="tel:"]{unicode-bidi:isolate;direction:ltr;white-space:nowrap;display:in
 .wxb small{font-size:.7rem;opacity:.9}.wxb.cl{opacity:.72;border:1px dashed rgba(255,255,255,.6)}
 .wxbig{font-size:1.8rem;margin:.4rem 0}.pres{display:flex;flex-direction:column;gap:.3rem}
 .thumbs button.starred{position:relative}.thumbs button.starred::after{content:'⭐';position:absolute;top:.1rem;inset-inline-start:.15rem;font-size:.9rem}
+.dmy{display:flex;gap:.35rem;align-items:center;position:relative}
+.dmy input[type="text"]{flex:1;min-width:0;text-align:right}
+.dmybtn{flex:none;background:var(--lilac-light);border:0;border-radius:.6rem;width:2.6rem;height:2.6rem;font-size:1.15rem;cursor:pointer}
+.dmyhide{position:absolute;inset-inline-start:0;bottom:0;width:2.6rem!important;height:1px!important;opacity:0;pointer-events:none;border:0!important;padding:0!important}
 .recline{margin:.3rem 0 0;background:var(--lilac-light);color:var(--purple-dark);border-radius:.8rem;padding:.45rem .7rem;font-size:.92rem}
 .sudgrid .rowh small{display:block;writing-mode:horizontal-tb;transform:rotate(180deg);font-size:.7rem;margin-top:.2rem}
 .sudgrid .rowh small.ok{color:var(--purple)}
@@ -760,7 +764,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 36</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 39</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -794,7 +798,47 @@ window.addEventListener('scroll',()=>{clearTimeout(navTimer);navTimer=setTimeout
 
 /* Sheets */
 const sheet=document.getElementById('sheet'), panel=document.getElementById('panel'), driver=document.getElementById('driver');
-function openSheet(h){panel.innerHTML='<button class="close" data-act="close" type="button" aria-label="סגירה">✕</button>'+h;sheet.hidden=false;panel.scrollTop=0;}
+function openSheet(h){panel.innerHTML='<button class="close" data-act="close" type="button" aria-label="סגירה">✕</button>'+h;sheet.hidden=false;panel.scrollTop=0;dmyDates(panel);}
+/* Dates are typed and shown as day.month.year on every device (the browser's own date box follows the device language).
+   The original date box stays in the form, hidden, and keeps the value the form saves (yyyy-mm-dd). */
+function isoToDmy(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(S(v));return m?(+m[3])+'.'+(+m[2])+'.'+m[1]:'';}
+function dmyToIso(t){const m=/^\s*(\d{1,2})[.\/\-](\d{1,2})[.\/\-](\d{2}|\d{4})\s*$/.exec(S(t));if(!m)return null;
+  let y=+m[3];if(y<100)y+=2000;const d=+m[1],mo=+m[2];const dt=new Date(Date.UTC(y,mo-1,d));
+  if(dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return null;return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');}
+function hmParse(t){t=S(t).trim();if(!t)return '';let m=/^(\d{1,2})[:.](\d{2})$/.exec(t)||/^(\d{1,2})(\d{2})$/.exec(t);if(!m&&/^\d{1,2}$/.test(t))m=[t,t,'0'];
+  if(!m)return null;const h=+m[1],mi=+m[2];if(h>23||mi>59)return null;return String(h).padStart(2,'0')+':'+String(mi).padStart(2,'0');}
+/* Times are typed and shown as 24-hour HH:MM on every device, the same way as dates */
+function hm24Times(root){
+  root.querySelectorAll('input[type="time"]:not([data-dmy])').forEach(di=>{
+    di.dataset.dmy='1';const req=di.required;di.required=false;di.tabIndex=-1;di.setAttribute('aria-hidden','true');di.classList.add('dmyhide');
+    const w=document.createElement('span');w.className='dmy';
+    const t=document.createElement('input');t.type='text';t.inputMode='numeric';t.dir='ltr';t.placeholder='שש:דד';t.value=S(di.value).slice(0,5);t.required=req;t.autocomplete='off';t.maxLength=5;
+    if(di.id)t.id=di.id+'_hm';
+    const b=document.createElement('button');b.type='button';b.className='dmybtn';b.textContent='🕐';b.setAttribute('aria-label','בחירת שעה');
+    di.parentNode.insertBefore(w,di);w.appendChild(t);w.appendChild(b);w.appendChild(di);
+    const sync=()=>{const v=hmParse(t.value);if(v===null){t.setCustomValidity('שעה בצורה 24 שעות, למשל 14:30');}else{di.value=v;t.setCustomValidity('');}
+      di.dispatchEvent(new Event('input',{bubbles:true}));di.dispatchEvent(new Event('change',{bubbles:true}));};
+    t.addEventListener('input',sync);t.addEventListener('blur',()=>{const v=hmParse(t.value);if(v)t.value=v;});
+    di.addEventListener('change',ev=>{if(!ev.isTrusted)return;t.value=S(di.value).slice(0,5);t.setCustomValidity('');});
+    b.addEventListener('click',()=>{try{di.showPicker();}catch(e){t.focus();}});
+  });
+}
+function dmyDates(root){hm24Times(root);
+  root.querySelectorAll('input[type="date"]:not([data-dmy])').forEach(di=>{
+    di.dataset.dmy='1';const req=di.required;di.required=false;di.tabIndex=-1;di.setAttribute('aria-hidden','true');di.classList.add('dmyhide');
+    const w=document.createElement('span');w.className='dmy';
+    const t=document.createElement('input');t.type='text';t.inputMode='numeric';t.dir='ltr';t.placeholder='יום.חודש.שנה';t.value=isoToDmy(di.value);t.required=req;t.autocomplete='off';
+    if(di.id){t.id=di.id+'_dmy';}
+    const b=document.createElement('button');b.type='button';b.className='dmybtn';b.textContent='📅';b.setAttribute('aria-label','לוח שנה');
+    di.parentNode.insertBefore(w,di);w.appendChild(t);w.appendChild(b);w.appendChild(di);
+    const sync=()=>{const v=t.value.trim();if(!v){di.value='';t.setCustomValidity('');}else{const iso=dmyToIso(v);
+      if(iso){di.value=iso;t.setCustomValidity('');}else t.setCustomValidity('תאריך בצורה יום.חודש.שנה, למשל 24.2.2027');}
+      di.dispatchEvent(new Event('input',{bubbles:true}));di.dispatchEvent(new Event('change',{bubbles:true}));};
+    t.addEventListener('input',sync);t.addEventListener('blur',()=>{const iso=dmyToIso(t.value);if(iso)t.value=isoToDmy(iso);});
+    di.addEventListener('change',ev=>{if(!ev.isTrusted)return; /* only the calendar picker writes back to the text */ t.value=isoToDmy(di.value);t.setCustomValidity('');});
+    b.addEventListener('click',()=>{try{di.showPicker();}catch(e){t.focus();}});
+  });
+}
 function closeSheet(){sheet.hidden=true;panel.innerHTML='';if(typeof pendingAsk==='function'){const p=pendingAsk;pendingAsk=null;p('cancel');}}
 
 function openDetails(id){
@@ -2603,7 +2647,7 @@ function fmtKg(n){return (Math.round(n*10)/10).toString()+' ק״ג';}
 /* Clothes from the sudoku count as packing items too */
 function sudokuItems(){
   const s=packMeta().sudoku;if(!s)return [];
-  const out=[];s.grid.forEach((row,r)=>row.forEach((c,ci)=>{if(S(c.name).trim())out.push({id:'sd'+r+'-'+ci,name:c.name,qty:c.qty&&c.qty!=='1'?c.qty:'',bag:c.bag||'suitcase',weight:c.weight,packed:c.packed,sud:true,cat:'בגדים (סודוקו)'});}));
+  const out=[];s.grid.forEach((row,r)=>row.forEach((c,ci)=>{if(S(c.name).trim())out.push({id:'sd'+r+'-'+ci,name:c.name,qty:cellQty(c)!==1?String(cellQty(c)):'',bag:c.bag||'suitcase',weight:c.weight,packed:c.packed,sud:true,cat:'בגדים (סודוקו)'});}));
   (s.jokers||[]).forEach((j,i)=>{if(S(j.name).trim())out.push({id:'sj'+i,name:j.name+' (ג׳וקר)',bag:j.bag||'suitcase',weight:j.weight,packed:j.packed,sud:true,cat:'בגדים (סודוקו)'});});
   return out;
 }
@@ -2715,30 +2759,32 @@ function plDel(id,btn){if(!btn.dataset.sure){btn.dataset.sure='1';btn.textConten
 /* ===== The clothes sudoku (capsule wardrobe) ===== */
 const SUD_TEMPLATES={
   basic:{name:'בסיסי',cols:['בייסיק','נייטרלי','צבע / סטייל'],rows:['עליוניים','תחתונים','שכבה / נעליים'],
-    grid:[['טי-שירט לבנה','חולצה מכופתרת תכלת','חולצת פסים דקה'],['ג׳ינס נוח','מכנס בד כהה (צ׳ינוס)','מכנס קצר איכותי'],['ז׳קט ג׳ינס / בלייזר','נעלי הליכה מעוצבות','סניקרס לבנות']],
+    grid:[[['טי-שירט לבנה','auto'],'חולצה מכופתרת תכלת','חולצת פסים דקה'],['ג׳ינס נוח','מכנס בד כהה (צ׳ינוס)','מכנס קצר איכותי'],['ז׳קט ג׳ינס / בלייזר','נעלי הליכה מעוצבות','סניקרס לבנות']],
     jokers:['צעיף דק','באף']},
   weather:{name:'מזג אוויר דינמי',cols:['בסיס – לחום','ביניים – למעבר','מגן – לקור'],rows:['עליוניים','תחתונים','מעטפת'],
-    grid:[['גופייה / טי-שירט','חולצה ארוכה דקה','סוודר קל / קרדיגן'],['מכנס קצר / חצאית','ג׳ינס נוח','מכנס בד (מתאים לטרמי מתחת)'],['צעיף גדול','מעיל גשם מתקפל','ז׳קט קל / נוצות דק']],
+    grid:[[['גופייה / טי-שירט','auto'],'חולצה ארוכה דקה','סוודר קל / קרדיגן'],['מכנס קצר / חצאית','ג׳ינס נוח','מכנס בד (מתאים לטרמי מתחת)'],['צעיף גדול','מעיל גשם מתקפל','ז׳קט קל / נוצות דק']],
     jokers:['באף']},
   long:{name:'טיול ארוך (יום / ערב)',cols:['יום – נוח ומנדף','ערב – אלגנטי','ג׳וקר – לשניהם'],rows:['עליוניים','תחתונים','שכבות','נעליים'],
-    grid:[[['טי-שירט איכותית / דרייפיט','2'],['חולצת ערב (מכופתרת דקה / משי)','2'],['חולצת פשתן או פולו','1']],
-      [['מכנס טיולים טכני / טייץ','1'],['מכנס בד מחויט / חצאית מקסי','1'],['ג׳ינס (כהה לערב, בהיר ליום)','2']],
-      [['מעיל רוח קל / פליז דק','1'],['בלייזר קל / קרדיגן','1'],['ז׳קט ג׳ינס / מעיל דק','1']],
-      [['נעלי הליכה (עלייך בטיסה)','1'],['סניקרס נקיות / נעלי ערב שטוחות','1'],['','']]],
+    grid:[[['טי-שירט מבד איכותי / דרייפיט','auto'],['חולצת ערב (מכופתרת דקה / גופיית משי / שמלה)','1'],['חולצת פשתן או פולו','1']],
+      [['מכנס טיולים טכני / טייץ / קצר','2'],['מכנס בד מחויט / ג׳ינס','1'],['מכנס בד רגיל (כהה לערב, בהיר ליום)','1']],
+      [['סווטשירט / פליז דק','1'],['בלייזר קל / קרדיגן מעוצב','1'],['מעיל רוח / מעיל דק','1']],
+      [['נעלי הליכה / טרק (עלייך בטיסה)','1'],['סניקרס נקיות / נעלי ערב שטוחות','1'],['גיבוטים','1']]],
     jokers:['כובע מצחייה','שעון / תכשיט בולט','צעיף גדול (שמיכה בטיסה, שיק בערב)']}
 };
 const SWATCHES=['#1F2A44','#2E2E2E','#FFFFFF','#E8DCC8','#C9B79C','#8A8F98','#6B4F3A','#5B6B3A','#7A1F2B','#2F6E8E','#C76B4A','#E7C14A','#9C6ADE','#E58FA7'];
 function newSudoku(key){
   const t=SUD_TEMPLATES[key];
   return {tpl:key,cols:t.cols.slice(),rows:t.rows.slice(),palette:['#1F2A44','#E8DCC8','#2F6E8E'],daily:false,
-    grid:t.grid.map(r=>r.map(c=>{const [nm,q]=Array.isArray(c)?c:[c,'1'];return {name:nm,qty:q||'1',color:'',bag:'suitcase',weight:'',packed:false};})),
+    grid:t.grid.map(r=>r.map(c=>{const [nm,q]=Array.isArray(c)?c:[c,'1'];return q==='auto'?{name:nm,qty:'1',auto:'half',color:'',bag:'suitcase',weight:'',packed:false}:{name:nm,qty:q||'1',color:'',bag:'suitcase',weight:'',packed:false};})),
     jokers:t.jokers.map(j=>({name:j,packed:false,bag:'suitcase',weight:''}))};
 }
 /* Recommended amounts: pack for the trip's days, at most 10 (her rule: laundry after that) */
 function sudRecommend(){
   const days=tripDays(),D=Math.min(days,10);if(!D)return null;
-  return {days,D,tops:Math.ceil(D/2),bottoms:Math.ceil(D/2.5),layers:D<=4?2:3,shoes:2};
+  const short=Math.ceil(D/2); /* a short top for every two days, plus a long one and a warm one */
+  return {days,D,short,tops:short+2,bottoms:Math.ceil(D/2.5),layers:D<=4?2:3,shoes:3};
 }
+function cellQty(c){if(c.auto==='half'){const D=Math.min(tripDays(),10);return D?Math.ceil(D/2):1;}return parseInt(c.qty)||1;}
 function rowStatus(label,count,rec){
   if(!rec)return '';let want=null;
   if(/^עליוניים/.test(label))want=rec.tops;else if(/^תחתונים/.test(label))want=rec.bottoms;
@@ -2747,16 +2793,16 @@ function rowStatus(label,count,rec){
   if(want===null)return '';
   return count===want?'✓':count<want?'חסר '+(want-count):'עודף '+(count-want);
 }
-function rowCount(s,label){const r=s.rows.findIndex(x=>x.startsWith(label));if(r<0)return 0;return s.grid[r].reduce((a,c)=>a+(S(c.name).trim()?(parseInt(c.qty)||1):0),0);}
+function rowCount(s,label){const r=s.rows.findIndex(x=>x.startsWith(label));if(r<0)return 0;return s.grid[r].reduce((a,c)=>a+(S(c.name).trim()?cellQty(c):0),0);}
 function sudChecks(s){
   const tops=rowCount(s,'עליוניים'),bottoms=rowCount(s,'תחתונים');
   const layerRow=s.rows.findIndex((x,i)=>i>=2&&!x.startsWith('נעליים'));
-  const layers=layerRow>=0?s.grid[layerRow].reduce((a,c)=>a+(S(c.name).trim()?(parseInt(c.qty)||1):0),0):0;
+  const layers=layerRow>=0?s.grid[layerRow].reduce((a,c)=>a+(S(c.name).trim()?cellQty(c):0),0):0;
   const used=new Set();s.grid.forEach(r=>r.forEach(c=>{if(c.color&&S(c.name).trim())used.add(c.color);}));
   const outside=[...used].filter(c=>!s.palette.includes(c));
   const out=[];
   if(tops&&bottoms)out.push(`${tops} עליוניים × ${bottoms} תחתונים = <b>${tops*bottoms} שילובים</b>`+(layers?`, ועם ${layers} ${s.rows[layerRow]} = <b>${tops*bottoms*layers} מראות</b>`:''));
-  out.push(outside.length?`⚠ ${outside.length===1?'צבע אחד':outside.length+' צבעים'} מחוץ לפלטה – לבדוק שמתאים לכל השאר`:(used.size?'✓ הצבעים בתוך הפלטה: 2 בסיס + 1 צבע':'בחרי צבע לכל משבצת כדי לבדוק את הצבעוניות'));
+  out.push(outside.length?`⚠ ${outside.length===1?'צבע אחד':outside.length+' צבעים'} מחוץ לפלטה – לבדוק שמתאים לכל השאר`:(used.size?'✓ הצבעים בתוך הפלטה: 2 בסיס ניטרליים + צבע טוויסט':'בחרי צבע לכל משבצת כדי לבדוק את הצבעוניות'));
   return out;
 }
 function openSudoku(){
@@ -2767,15 +2813,16 @@ function openSudoku(){
     return;
   }
   const s=pm.sudoku;
-  const roles=['בסיס','בסיס','צבע'],rec=sudRecommend();
-  const rc=r=>s.grid[r].reduce((a,c)=>a+(S(c.name).trim()?(parseInt(c.qty)||1):0),0);
+  const roles=['בסיס ניטרלי','בסיס ניטרלי','צבע דומיננטי'],rec=sudRecommend();
+  const rc=r=>s.grid[r].reduce((a,c)=>a+(S(c.name).trim()?cellQty(c):0),0);
   openSheet(`<h3>🧩 הסודוקו של הבגדים</h3>
-    ${rec?`<p class="recline">לטיול של ${rec.days} ימים${rec.days>10?' (אורזים ל-10)':''}: מומלץ ${rec.tops} עליוניים · ${rec.bottoms} תחתונים · ${rec.layers} שכבות · ${rec.shoes} זוגות נעליים</p>`:''}
+    ${rec?`<p class="recline">לטיול של ${rec.days} ימים${rec.days>10?' (אורזים ל-10)':''}: מומלץ ${rec.tops} עליוניים (${rec.short} קצרים – אחד לכל יומיים – ועוד 2) · ${rec.bottoms} תחתונים · ${rec.layers} שכבות · ${rec.shoes} זוגות נעליים</p>`:''}
+    <p class="locline">צבעוניות: 2 צבעי בסיס ניטרליים (כמו שחור או כחול / בז׳ או לבן) וצבע אחד דומיננטי לטוויסט.</p>
     <div class="palette">${s.palette.map((c,i)=>`<button class="sw" style="background:${c}" data-act="sudPal" data-i="${i}" type="button" aria-label="${roles[i]}"></button><span>${roles[i]}</span>`).join('')}</div>
     <div class="sudgrid" style="grid-template-columns:auto repeat(${s.cols.length},1fr)">
       <div></div>${s.cols.map(c=>`<div class="sh">${esc(c)}</div>`).join('')}
       ${s.grid.map((row,r)=>`<div class="sh rowh">${esc(s.rows[r])}${(()=>{const st=rowStatus(s.rows[r],rc(r),rec);return st?`<small class="${st==='✓'?'ok':'off'}">${st}</small>`:'';})()}</div>${row.map((c,ci)=>`<button class="cell ${c.packed?'packed':''}" data-act="sudCell" data-r="${r}" data-c="${ci}" type="button"
-        style="${c.color?`background:${c.color};color:${isDark(c.color)?'#fff':'#241A2B'}`:''}">${S(c.name).trim()?esc(c.name)+(c.qty&&c.qty!=='1'?' ×'+esc(c.qty):''):'+'}${c.packed?'<i>✓</i>':''}</button>`).join('')}`).join('')}
+        style="${c.color?`background:${c.color};color:${isDark(c.color)?'#fff':'#241A2B'}`:''}">${S(c.name).trim()?esc(c.name)+(cellQty(c)!==1?' ×'+cellQty(c):''):'+'}${c.packed?'<i>✓</i>':''}</button>`).join('')}`).join('')}
     </div>
     <div class="checks">${sudChecks(s).map(x=>`<p>${x}</p>`).join('')}</div>
     <h4>ג׳וקרים · לא נספרים</h4>
@@ -2788,17 +2835,18 @@ function isDark(hex){const h=hex.replace('#','');const r=parseInt(h.slice(0,2),1
 function sudCell(r,ci){
   const s=packMeta().sudoku,c=s.grid[r][ci];
   const bo=b=>`<option value="${b}" ${c.bag===b?'selected':''}>${BAGS[b]}</option>`;
-  const colorBtns=[...s.palette.map((x,i)=>[x,['בסיס','בסיס','צבע'][i]]),...SWATCHES.filter(x=>!s.palette.includes(x)).map(x=>[x,''])];
+  const colorBtns=[...s.palette.map((x,i)=>[x,['בסיס','בסיס','טוויסט'][i]]),...SWATCHES.filter(x=>!s.palette.includes(x)).map(x=>[x,''])];
   openSheet(`<h3>${esc(s.rows[r])} · ${esc(s.cols[ci])}</h3><form id="cellForm">
     <label class="f">הפריט<input name="name" value="${esc(c.name)}"></label>
     <h4>צבע</h4><div class="swatches">${colorBtns.map(([x,l],i)=>`<label class="swl"><input type="radio" name="color" value="${x}" ${c.color===x?'checked':''}><span class="sw" style="background:${x}"></span>${l?`<small>${l}</small>`:''}</label>`).join('')}
       <label class="swl"><input type="radio" name="color" value="" ${!c.color?'checked':''}><span class="sw none">–</span></label></div>
-    <div class="pair"><label class="f">כמות<input name="qty" value="${esc(c.qty||'1')}" inputmode="numeric"></label><label class="f">משקל ליחידה, ק״ג<input name="weight" value="${esc(c.weight||'')}" inputmode="decimal" dir="ltr"></label></div>
+    <div class="pair"><label class="f">כמות${c.auto?' (אוטומטי: אחת לכל יומיים)':''}<input name="qty" value="${esc(String(cellQty(c)))}" inputmode="numeric"></label><label class="f">משקל ליחידה, ק״ג<input name="weight" value="${esc(c.weight||'')}" inputmode="decimal" dir="ltr"></label></div>
     <label class="f">איפה נארז<select name="bag">${bo('personal')}${bo('trolley')}${bo('suitcase')}</select></label>
     <label class="f chk"><input type="checkbox" name="packed" ${c.packed?'checked':''}> נארז ✓</label>
     <div class="btns" style="margin-top:1rem"><button class="b p" type="submit">שמירה</button></div></form>`);
   document.getElementById('cellForm').onsubmit=x=>{x.preventDefault();const f=Object.fromEntries(new FormData(x.target).entries());
-    Object.assign(c,{name:f.name.trim(),color:f.color||'',qty:f.qty.trim()||'1',weight:f.weight.trim(),bag:f.bag,packed:!!f.packed});save();openSudoku();};
+    const q=f.qty.trim()||'1';if(c.auto&&q!==String(cellQty(c)))delete c.auto; /* a typed amount replaces the automatic one */
+    Object.assign(c,{name:f.name.trim(),color:f.color||'',qty:c.auto?'1':q,weight:f.weight.trim(),bag:f.bag,packed:!!f.packed});save();openSudoku();};
 }
 function sudPal(i){
   const s=packMeta().sudoku;
@@ -3032,7 +3080,8 @@ function parseAmt(t,cur){
 }
 /* exchange rates: ILS per one unit */
 function ratesCache(){try{return JSON.parse(localStorage.getItem(RATES_KEY)||'{}');}catch(e){return {};}}
-async function fetchJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json();}
+async function fetchJSON(u,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||6000);
+  try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json();}finally{clearTimeout(t);}}
 async function fetchLatestRates(){
   const c=ratesCache();if(c.at&&Date.now()-Date.parse(c.at)<6*3600000)return c;
   let rates=null,src='';
@@ -3267,7 +3316,7 @@ function wxBadge(day){
   const pp=w.kind==='fc'?(w.pp!=null?' · '+w.pp+'%':''):(w.rain!=null?' · 🌧 '+w.rain+'%':'');
   return `<button class="wxb ${w.kind}" data-act="wx" data-date="${day.date}" type="button" aria-label="מזג אוויר">${w.kind==='fc'?wxIcon(w.code):'<small>ממוצע</small>'}<span dir="ltr">${Math.round(w.max)}°/${Math.round(w.min)}°</span><small>${pp}</small></button>`;
 }
-async function wxJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json();}
+function wxJSON(u){return fetchJSON(u,10000);}
 function tripCities(){const m=new Map();for(const d of sortedDays()){if(!d.city)continue;if(!m.has(d.city))m.set(d.city,[]);m.get(d.city).push(d.date);}return m;}
 let wxBusy=false,wxLast=0;
 async function wxRefresh(force){
