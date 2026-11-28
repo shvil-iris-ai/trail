@@ -181,6 +181,10 @@ a.b{display:flex;align-items:center;justify-content:center;text-decoration:none;
 .cmp .k{font-weight:700;color:var(--purple-dark)}
 .cmp .v{font-size:.95rem;white-space:pre-wrap;overflow-wrap:anywhere}
 label.chk{display:flex;gap:.6rem;align-items:center;color:var(--ink)}
+.nightopen{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;margin:.6rem 16px 0;padding:.55rem .8rem;border:2px dashed var(--lilac);border-radius:1rem;color:var(--ink-soft);font-size:.95rem}
+.nightopen svg{width:1.3rem;height:1.3rem;flex:none}
+.nightopen span{flex:1 1 auto}
+.nightopen .gm{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 .docview{position:fixed;inset:0;z-index:70;background:var(--paper);display:flex;flex-direction:column}
 .docview[hidden]{display:none}
 .dvbar{display:flex;align-items:center;gap:.6rem;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + .5rem) 16px .5rem;background:var(--white);border-bottom:2px solid var(--lilac-light)}
@@ -446,6 +450,23 @@ function browserName(){
 }
 
 function isFlight(e){return e&&e.kind==='flight';}
+/* A night needs lodging unless a stay covers it, a flight covers it, it is the last night, or it was marked "no lodging needed" */
+function flightCoversNight(ds){
+  const next=shiftDate(ds,1);
+  return data.events.some(e=>isFlight(e)&&e.status!=='cancelled'&&(
+    (e.date===ds&&(e.arrPlusDays==='1'||(e.arrTime&&e.arrTime<e.time)))||
+    (e.date===next&&e.time<='06:00')));
+}
+function nightOpen(day,isLast){
+  return !isLast&&!day.noStay&&!stayForNight(day.date)&&!flightCoversNight(day.date);
+}
+function openNights(){const ds=sortedDays();return ds.filter((d,i)=>nightOpen(d,i===ds.length-1));}
+function openNightsSheet(){
+  const list=openNights();
+  openSheet(`<h3>לילות בלי לינה</h3>${list.length?list.map(d=>`<div class="cmp"><div class="k">${esc(dayLabel(d.date))}</div><div class="v">${esc(d.title||'')}${d.city?' · '+esc(d.city):''}</div>
+    <div class="btns"><button class="b g" data-act="nightAddStay" data-date="${d.date}" type="button">הוספת לינה</button><button class="b" data-act="noStay" data-date="${d.date}" type="button">לא צריך לינה</button></div></div>`).join(''):'<p>כל הלילות מכוסים ✓</p>'}
+    <p class="locline">לילה שיש בו טיסה נחשב מכוסה, וגם הלילה האחרון של הטיול.</p>`);
+}
 function stayForNight(ds){return data.stays.find(s=>s.checkinDate<=ds&&ds<s.checkoutDate)||null;}
 function morningStay(ds){return stayForNight(shiftDate(ds,-1));}
 function stayById(sid){return data.stays.find(s=>s.id===sid);}
@@ -574,6 +595,7 @@ function render(keepScroll){
   let html=`<section class="tripcard"><h1>${esc(data.meta.name)}</h1>
     <div class="range">${esc(fmtRange(rg.first,rg.last))} · ${rg.count} ${rg.count===1?'יום':'ימים'}</div>
     ${data.meta.notes?`<div class="notes">${esc(data.meta.notes)}</div>`:''}
+    ${(()=>{if(RO)return '';const n=openNights().length;return n?`<button class="warnline" data-act="openNights" type="button">⚠ ${n===1?'לילה אחד':n+' לילות'} בלי לינה</button>`:'';})()}
     ${docWarnings().map(w=>`<button class="warnline" data-act="docs" type="button">${esc(w)}</button>`).join('')}
     <div class="btns">${RO?'':'<button class="b" data-act="docs" type="button">📄 מסמכים</button>'}<button class="b" data-act="editTrip" type="button">פרטי הטיול</button><button class="b" data-act="trips" type="button">הטיולים שלי</button></div></section>`;
   if(RO)html=`<section class="viewbar"><div><b>צפייה בטיול${data.meta.view.owner?' של '+esc(data.meta.view.owner):''}</b><br><span>עודכן ${esc(fmtWhen(data.meta.view.savedAt))}</span></div>
@@ -646,6 +668,9 @@ function render(keepScroll){
         <div class="btns"><button class="b" data-act="stayDriver" data-sid="${night.id}" type="button">הצגה לנהג</button>
         <a class="b" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(pt(stayPoint(night)))}" target="_blank" rel="noopener">ניווט למלון</a></div></section>`;
     }
+    else if(!RO&&nightOpen(day,i===days.length-1)){
+      html+=`<div class="nightopen">${BED}<span>הלילה עוד בלי לינה</span><button class="gm" data-act="nightAddStay" data-date="${day.date}" type="button">הוספת לינה</button><button class="gm" data-act="noStay" data-date="${day.date}" type="button">לא צריך לינה</button></div>`;
+    }
     const altN=data.alternatives.filter(a=>a.city===dayCity(day)&&!a.used).length;
     html+=`<div class="dayactions">${dayRouteLinks(day,evs)}<button class="b p" data-act="dayMap" data-date="${day.date}" type="button">מפת היום</button>
       ${altN?`<button class="b" data-act="alts" data-date="${day.date}" type="button">חלופות ב${esc(dayCity(day))} (${altN})</button>`:''}</div>`;
@@ -666,7 +691,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 22</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 23</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -1068,13 +1093,14 @@ function openDayEdit(ds){
   const hasStops=eventsOf(ds).length>0;
   openSheet(`<h3>עריכת היום</h3><div class="m">${esc(dayLabel(ds))}</div>
     <form id="dayForm">${dayFormFields(Object.assign({},d,{city:dayCity(d)}))}
+      <label class="f chk"><input type="checkbox" name="noStay" ${d.noStay?'checked':''}> לא צריך לינה בלילה הזה</label>
       <div class="btns" style="margin-top:1rem"><button class="b p" type="submit">שמירה</button>
       ${hasStops?'':`<button class="b r" type="button" data-act="delDay" data-date="${ds}">מחיקת היום</button>`}</div>
       ${hasStops?'<p class="locline">אפשר למחוק יום רק כשאין בו תחנות.</p>':''}
     </form>`);
   document.getElementById('dayForm').onsubmit=x=>{d=dayOf(ds)||d;
     x.preventDefault();const f=Object.fromEntries(new FormData(x.target).entries());
-    Object.assign(d,f,{updated:stamp()});save();closeSheet();render(true);
+    f.noStay=!!f.noStay;Object.assign(d,f,{updated:stamp()});save();closeSheet();render(true);
   };
 }
 function openDayNew(pos){
@@ -1879,7 +1905,7 @@ function travelViewSheet(id){
     <p>${esc(md.name)}${e.travelMin?' · '+fmtDur(e.travelMin):''}</p>${e.travelNote?`<p style="white-space:pre-wrap">${esc(e.travelNote)}</p>`:''}`);
 }
 const RO_BLOCK=new Set(['newDay','editDay','done','summary','exportDay','exportAll','add','status','swap','undoSwap','pickAlt','doSwap','addPhoto','delPhoto',
-  'myLoc','edit','editFlight','stayEdit','stayDel','stayLoc','travel','reset','addStop','addFlight','addStay','del','delDay','share','sharePublish','shareStop','updateTrip','pasteContact','fillContact','docs','addDocs','editDoc','delDoc','itemDocs']);
+  'myLoc','edit','editFlight','stayEdit','stayDel','stayLoc','travel','reset','addStop','addFlight','addStay','del','delDay','share','sharePublish','shareStop','updateTrip','pasteContact','fillContact','docs','addDocs','editDoc','delDoc','itemDocs','openNights','nightAddStay','noStay']);
 
 /* ===== Leaving home and coming back =====
    The first day gets a travel line from home (or another starting point) to the first stop,
@@ -2409,6 +2435,9 @@ document.addEventListener('click',x=>{
   else if(a==='share')openShare();
   else if(a==='homeTravel')openHome(t.dataset.which);
   else if(a==='docs')openDocs();
+  else if(a==='openNights')openNightsSheet();
+  else if(a==='nightAddStay')openStayEdit(null,t.dataset.date);
+  else if(a==='noStay'){const d=dayOf(t.dataset.date);if(d){d.noStay=true;d.updated=stamp();save();render(true);if(!sheet.hidden)openNightsSheet();}}
   else if(a==='addDocs'){docScope=t.dataset.scope||'trip';docInput.click();}
   else if(a==='openDoc')openDoc(t.dataset.scope,t.dataset.doc);
   else if(a==='closeDoc')closeDoc();
