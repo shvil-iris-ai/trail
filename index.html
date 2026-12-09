@@ -563,7 +563,7 @@ function pt(x,role){
 }
 function stopTitle(e){return isFlight(e)?`${e.fromCode||''} ← ${e.toCode||''} · ${e.flightNo||''}`:e.title;}
 function stopMeta(e){
-  if(isFlight(e))return `המראה <span dir="ltr">${esc(e.time)}</span> · נחיתה <span dir="ltr">${esc(e.arrTime||'')}</span>${+e.arrPlusDays?' (+1)':''} · שעון מקומי<br>להגיע לשדה עד <span dir="ltr">${minusMin(e.time,e.airportBuffer||180)}</span>`;
+  if(isFlight(e))return `המראה <span dir="ltr">${esc(e.time)}</span> · נחיתה <span dir="ltr">${esc(e.arrTime||'')}</span>${+e.arrPlusDays?' (+1)':''} · שעון מקומי<br>להגיע לשדה עד <span dir="ltr">${minusMin(e.time,e.airportBuffer||180)}</span>${layoverLine(e)}`;
   return `<span dir="ltr">${esc(e.time)}</span> · ${esc(e.local)}`;
 }
 function hasLoc(x){return x&&x.lat!==undefined&&x.lat!==null&&x.lat!=='';}
@@ -773,7 +773,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 42</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 43</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -2978,6 +2978,15 @@ function autoConnection(e){
   const gap=wallToUTC(e.date,e.time,tzOf(e.fromCode))-flightArrUTC(p);
   return gap>=0&&gap<12*3600000;
 }
+/* Time on the ground until the next flight from the same airport (up to 24 hours) */
+function layoverAfter(e){
+  try{const fl=liveFlights(),i=fl.findIndex(x=>x.id===e.id);if(i<0||i+1>=fl.length)return null;const n=fl[i+1];
+    if(S(n.fromCode).trim().toUpperCase()!==S(e.toCode).trim().toUpperCase()||!S(e.toCode).trim())return null;
+    const gap=wallToUTC(n.date,n.time,tzOf(n.fromCode))-flightArrUTC(e);if(!(gap>0&&gap<24*3600000))return null;
+    return {min:Math.round(gap/60000),next:n};}catch(x){return null;}
+}
+function layoverLine(e){const l=layoverAfter(e);if(!l)return '';const h=Math.floor(l.min/60),m=l.min%60;
+  return `<br>⏳ המתנה בשדה: <b><span dir="ltr">${h}:${String(m).padStart(2,'0')}</span> שעות</b> עד הטיסה הבאה (<span dir="ltr">${esc(l.next.time)}</span>)`;}
 function isConnection(e){return e.connection==='yes'?true:e.connection==='no'?false:autoConnection(e);}
 /* travel minutes to the airport: the home leg for the trip's first stop, else the flight's own */
 function flightTravel(e){
