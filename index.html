@@ -248,6 +248,9 @@ a[href^="tel:"]{unicode-bidi:isolate;direction:ltr;white-space:nowrap;display:in
 .dp b{color:var(--purple-dark);font-size:.9rem;white-space:nowrap}.dp>span{font-size:.85rem;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .dp.on{border-color:var(--purple);background:var(--lilac-light)}.dp.today{border-color:var(--gold)}
 .day{scroll-margin-top:var(--clockh)}
+.pm .okc{color:var(--purple)}.pm .noc{color:var(--red)}
+.ciblock .btns .b{flex:1 1 9rem;justify-content:center}
+.ciblock{border:1px solid var(--lilac-light);border-radius:.8rem;padding:.4rem .7rem;margin:.5rem 0}.ciblock h4{margin:.2rem 0}
 .recline{margin:.3rem 0 0;background:var(--lilac-light);color:var(--purple-dark);border-radius:.8rem;padding:.45rem .7rem;font-size:.92rem}
 .sudgrid .rowh small{display:block;writing-mode:horizontal-tb;transform:rotate(180deg);font-size:.7rem;margin-top:.2rem}
 .sudgrid .rowh small.ok{color:var(--purple)}
@@ -422,6 +425,9 @@ function addSampleExtras(){
 function normalize(){
   if(!Array.isArray(data.docs))data.docs=[];
   if(!Array.isArray(data.packItems))data.packItems=[];
+  data.packItems.forEach(it=>{if(it.name==='צילום דרכון + סריקה')it.name='צילום דרכון';});
+  if(data.meta.pack&&(data.meta.pack.lists||[]).includes('pl1')&&data.packItems.some(it=>it.listId==='pl1')&&!data.packItems.some(it=>/^כרטיסי עלייה/.test(S(it.name))))
+    data.packItems.push({id:'tp-bp-'+activeId,src:'pl1-bp',listId:'pl1',cat:'מסמכים וכסף',name:'כרטיסי עלייה (בורדינג)',bag:'personal',weight:'',qty:'',copy:'boarding',packed:false,updated:stamp()});
   if(!Array.isArray(data.expenses))data.expenses=[];
   if(!Array.isArray(data.alternatives))data.alternatives=defaultAlts();
   if(!Array.isArray(data.stays)){data.stays=[];addSampleExtras();}
@@ -563,7 +569,7 @@ function pt(x,role){
 }
 function stopTitle(e){return isFlight(e)?`${e.fromCode||''} ← ${e.toCode||''} · ${e.flightNo||''}`:e.title;}
 function stopMeta(e){
-  if(isFlight(e))return `המראה <span dir="ltr">${esc(e.time)}</span> · נחיתה <span dir="ltr">${esc(e.arrTime||'')}</span>${+e.arrPlusDays?' (+1)':''} · שעון מקומי<br>להגיע לשדה עד <span dir="ltr">${minusMin(e.time,e.airportBuffer||180)}</span>${layoverLine(e)}`;
+  if(isFlight(e))return `המראה <span dir="ltr">${esc(e.time)}</span> · נחיתה <span dir="ltr">${esc(e.arrTime||'')}</span>${+e.arrPlusDays?' (+1)':''} · שעון מקומי<br>להגיע לשדה עד <span dir="ltr">${minusMin(e.time,e.airportBuffer||180)}</span>${layoverLine(e)}${checkinLine(e)}`;
   return `<span dir="ltr">${esc(e.time)}</span> · ${esc(e.local)}`;
 }
 function hasLoc(x){return x&&x.lat!==undefined&&x.lat!==null&&x.lat!=='';}
@@ -773,7 +779,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 43</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 47</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -874,6 +880,7 @@ function openDetails(id){
       ${e.seat?`<dt>מושב</dt><dd dir="ltr" style="text-align:right">${esc(e.seat)}</dd>`:''}
       ${e.baggage?`<dt>מזוודות</dt><dd>${esc(e.baggage)}</dd>`:''}
     </dl>
+    ${checkinBlock(e)}
     <div class="btns">${flightStatusBtns(e)}</div>`:'';
   openSheet(`<h3>${isFlight(e)?'<span class="ico" style="display:inline-flex;width:1.3rem;margin-inline-end:.3rem">'+PLANE+'</span>':''}${esc(stopTitle(e))}</h3>
     <div class="m">${isFlight(e)?'':esc(e.local)+' · '}<span dir="ltr">${esc(e.time)}</span> · ${esc(dayLabel(e.date))}</div>${fl}
@@ -1292,6 +1299,10 @@ function openFlightEdit(id,date){
       <div class="pair"><label class="f">קוד הזמנה<input name="booking" id="fl_booking" value="${esc(e.booking)}" dir="ltr"></label>
         <label class="f">מושב<input name="seat" id="fl_seat" value="${esc(e.seat)}" dir="ltr"></label></div>
       <label class="f">מספר הטיסה המבצעת (לא חובה – בטיסת שיתוף קוד, למשל FZ 1234)<input name="opFlightNo" id="fl_op" value="${esc(e.opFlightNo||'')}" dir="ltr"></label>
+      <h4>צ׳ק-אין</h4>
+      <div class="pair"><label class="f">קוד צ׳ק-אין של חברת התעופה<input name="checkinCode" id="fl_ci" value="${esc(e.checkinCode||'')}" dir="ltr"></label>
+        <label class="f">נפתח כמה שעות לפני<input name="checkinOpenH" id="fl_cih" value="${esc(e.checkinOpenH||'')}" placeholder="${esc(String(checkinDefaults(e).h||''))}" inputmode="numeric" dir="ltr"></label></div>
+      <label class="f">דף הצ׳ק-אין (לא חובה – אם ריק, לפי החברה)<input name="checkinUrl" id="fl_ciu" value="${esc(e.checkinUrl||'')}" placeholder="${esc(checkinDefaults(e).url||'')}" dir="ltr"></label>
       <label class="f">מזוודות<input name="baggage" id="fl_bag" value="${esc(e.baggage)}"></label>
       <label class="f">הגעה לשדה<select name="travelMode" id="fl_mode">${mo('car')}${mo('transit')}${mo('walk')}</select></label>
       ${durField('זמן נסיעה לשדה','travelMin','fl_tmin',e.travelMin)}
@@ -2416,11 +2427,12 @@ docInput.addEventListener('change',async()=>{
       let text='',note='';
       try{text=await prepareDocPages(d,orig);}catch(e){note='צריך אינטרנט פעם אחת כדי להכין את התצוגה – זה יקרה כשתפתחי אותו עם אינטרנט.';}
       if(docScope==='trip'){d.links=autoLinks(text);}
+      if(docPreset){d.name=docPreset.name+(files.length>1?' ('+k+')':'');(docPreset.links||[]).forEach(l=>{if(!d.links.some(x=>x.t===l.t&&x.id===l.id))d.links.push(l);});}
       putDoc(docScope,d);
       added.push({d,note});
     }catch(e){added.push({name:f.name,err:'לא הצלחתי לשמור את הקובץ'});}
   }
-  render(true);
+  docPreset=null;render(true);
   openSheet(`<h3>המסמכים נוספו</h3>${added.map(a=>a.err?`<p class="warnline">⚠ ${esc(a.name)}: ${esc(a.err)}</p>`:
     `<div class="cmp"><div class="k">📄 ${esc(a.d.name)}</div><div class="v">${(a.d.links||[]).length?'שויך אוטומטית ל: '+esc(a.d.links.map(linkName).join(' · ')):(docScope==='trip'?'לא נמצא מספר הזמנה מתאים – נשאר בתיקיית הטיול':'נשמר במסמכים שלי')}</div>
      ${a.note?`<div class="v">${esc(a.note)}</div>`:''}<div class="btns"><button class="b" data-act="editDoc" data-scope="${docScope}" data-doc="${a.d.id}" type="button">שם, שיוך ועוד</button></div></div>`).join('')}
@@ -2632,9 +2644,9 @@ function seedPackLists(){
       ['הגיינה',[['סבון'],['שמפו'],['מרכך'],['מברשת ומשחת שיניים'],['מראה'],['פינצטה'],['מברשת שיער'],['צמר גפן'],['קרם הגנה מהשמש'],['דאודורנט'],['משחה נגד יתושים'],['תחבושות'],['סבון כביסה'],['קרם לחות']]],
       ['תרופות ועזרה ראשונה',[['פלסטרים'],['גזה ותחבושת אלסטית'],['פולידין'],['משחה אנטיביוטית'],['פניסטיל טיפות ומשחה'],['תרופות קבועות: מגנזיום, קולגן',P],['דריי איר'],['קל-בטן (חצי שעה לפני ארוחה)'],['מרשמים קבועים',P],['סיכות ביטחון'],['אקמול צינון'],['קופסת תרופות',P]]],
       ['מטענים ואלקטרוניקה',[['מטענים למחשב ולטלפון',P],['סוללת גיבוי (פאוור בנק)',P,{lithium:true}],['מחשב',P],['דיסק און קי',P],['מתאמי חשמל + מפצל'],['מתאם לרכב']]],
-      ['מסמכים וכסף',[['דרכון בתוקף + אשרת כניסה',P,{doc:'passport'}],['צילום דרכון + סריקה',P],['כרטיסי טיסה',P],['ביטוח נסיעות',P,{doc:'travelIns'}],['רישיון נהיגה',P,{doc:'license'}],['רישיון נהיגה בינלאומי',P],['מזומן וכרטיס אשראי בינלאומי',P],['חגורת כסף',P],['שוברים: לינה, פעילויות, כרטיסי הנחה',P]]],
+      ['מסמכים וכסף',[['דרכון בתוקף + אשרת כניסה',P,{doc:'passport'}],['צילום דרכון',P],['כרטיסי טיסה',P],['ביטוח נסיעות',P,{doc:'travelIns'}],['רישיון נהיגה',P,{doc:'license'}],['רישיון נהיגה בינלאומי',P],['מזומן וכרטיס אשראי בינלאומי',P],['חגורת כסף',P],['שוברים: לינה, פעילויות, כרטיסי הנחה',P]]],
       ['שונות',[['תיק נוסף ריק במזוודה'],['משקפי ראייה נוספים',P],['משקפת']]],
-      ['למטוס ולדרך',[['בגדים להחלפה: תחתון, מכנס, חולצה',T],['פליז למטוס',T],['גרבי אצבע וג׳בוטים למטוס',T],['שקיות אשפה',T],['חטיפים וסוכריות מנטה',T],['מגבונים לחים, טישו, אלכוג׳ל',T],['אקמול / סינוס ג׳ל / תרופות לדרך',P],['שפתון',P],['קרם ידיים קטן',P],['תיק רענון: מברשת ומשחת שיניים, קרם פנים, מגבונים, מברשת שיער, תחבושות',T]]]]),
+      ['למטוס ולדרך',[['בגדים להחלפה: תחתון, מכנס, חולצה',T],['פליז למטוס',T],['גרבי אצבע וג׳בוטים למטוס',T],['שקיות אשפה',T],['חטיפים וסוכריות מנטה',T],['מגבונים לחים, טישו, אלכוג׳ל',T],['אקמול / סינוס ג׳ל / תרופות לדרך',P],['שפתון',P],['קרם ידיים קטן',P],['תיק רענון: מברשת ומשחת שיניים, קרם פנים, מגבונים, מברשת שיער, תחבושות',T],['כרטיסי עלייה (בורדינג)',P,{cat:'מסמכים וכסף',copy:'boarding'}]]]]),
     L('בגדים ונעליים',[
       ['בגדים',[['חולצות טישרט',S2,{qtyField:true}],['חולצות ארוכות',S2,{qtyField:true}],['מכנסיים ארוכים',S2,{qtyField:true}],['מכנסיים קצרים',S2,{qtyField:true}],['ג׳קט / סווטשרט'],['פיג׳מה'],['תחתונים',S2,{auto:'days'}],['גרביים',S2,{auto:'days'}]]],
       ['נעליים',[['נעלי הליכה'],['סנדלים'],['ז׳בוטים']]]]),
@@ -2645,7 +2657,10 @@ function seedPackLists(){
       ['מסמכי צלילה',[['כרטיס רישיון צלילה',P,{doc:'diveCard'}],['תעודת נייטרוקס',P],['ביטוח צלילה',P,{doc:'diveIns'}],['לוג בוק – להחתים במחברת הדרכון',P]]]])
   ];
 }
-function packLists(){try{const o=JSON.parse(localStorage.getItem(PACK_KEY)||'null');if(o&&Array.isArray(o.lists))return o.lists;}catch(e){}
+const OLD_NAME='צילום דרכון + סריקה';
+function packLists(){try{const o=JSON.parse(localStorage.getItem(PACK_KEY)||'null');if(o&&Array.isArray(o.lists)){
+    let ch=0;o.lists.forEach(l=>(l.items||[]).forEach(it=>{if(it.name===OLD_NAME){it.name='צילום דרכון';ch++;}}));
+    const base=o.lists.find(l=>l.id==='pl1');if(base&&!(base.items||[]).some(it=>it.id==='pl1-bp'||/^כרטיסי עלייה/.test(it.name))){base.items.push({id:'pl1-bp',cat:'מסמכים וכסף',name:'כרטיסי עלייה (בורדינג)',bag:'personal',weight:'',qty:'',copy:'boarding'});ch++;}if(ch){o.lists.forEach(l=>l.updated=stamp());savePackLists(o.lists);}return o.lists;}}catch(e){}
   const s=seedPackLists();savePackLists(s);return s;}
 function savePackLists(l){try{localStorage.setItem(PACK_KEY,JSON.stringify({lists:l}));}catch(e){}}
 function packMeta(){if(!data.meta.pack)data.meta.pack={lists:[],limits:{},sudoku:null};return data.meta.pack;}
@@ -2655,13 +2670,36 @@ function docReady(k){
   const rg=rangeOf(data.days),md=myDocs(),me=myInfo(),ti=data.meta.info||{};
   const has=(re,need)=>md.some(d=>re.test(d.name)&&(!d.expiry||!need||d.expiry>=need));
   if(k==='passport')return has(/דרכון|passport/i,rg.first?addMonths(rg.first,6):'');
-  if(k==='license')return has(/רישיון נהיגה|רשיון נהיגה|driving/i,rg.last);
+  if(k==='license')return has(DOC_NAME_RE.license,rg.last);
   if(k==='diveCard')return has(/רישיון צלילה|רשיון צלילה|dive card|certification/i,'');
   if(k==='travelIns')return !!S(ti.insPolicy).trim()&&!(ti.insTo&&ti.insTo<rg.last)&&!(ti.insFrom&&ti.insFrom>rg.first);
   if(k==='diveIns')return !!S(me.annPolicy).trim()&&!(me.annExpiry&&me.annExpiry<rg.last);
   return false;
 }
-function itemPacked(it){return !!it.packed||(it.doc&&docReady(it.doc));}
+/* A physical document is never ticked for you – only its digital copy is */
+const DOC_NAME_RE={passport:/דרכון|passport/i,license:/^(?!.*(בינלאומי|international)).*(רישיון נהיגה|רשיון נהיגה|driving)/i,
+  intlLicense:/(רישיון|רשיון).*בינלאומי|international driving|IDP/i,nitrox:/נייטרוקס|nitrox|EANx/i,diveCard:/רישיון צלילה|רשיון צלילה|dive card|certification|padi|ssi|cmas/i,
+  diveIns:/ביטוח צלילה|dive ins|diver|dan\b/i,travelIns:/ביטוח נסיעות|travel ins|smart travel|פוליסה/i};
+function docCopy(k){if(k==='intlLicense'||k==='nitrox')return !!findCopy(k);
+  if(k==='tickets'||k==='boarding')return liveFlights().length>0&&!flightsMissing(k).length;
+  if(k==='travelIns')return (data.docs||[]).some(d=>(d.links||[]).some(l=>l.t==='info'&&l.id==='insurance')||DOC_NAME_RE.travelIns.test(d.name))||myDocs().some(d=>DOC_NAME_RE.travelIns.test(d.name));
+  const re=DOC_NAME_RE[k];if(!re)return false;
+  return myDocs().some(d=>re.test(d.name))||(data.docs||[]).some(d=>re.test(d.name));
+}
+function copyKey(it){return it.copy||(/^צילום דרכון/.test(S(it.name))?'passport':/^כרטיסי עלייה/.test(S(it.name))?'boarding':'');}
+function flightsMissing(k){return liveFlights().filter(e=>k==='boarding'?!boardingDocs(e).length:!(data.docs||[]).some(d=>(d.links||[]).some(l=>l.t==='event'&&l.id===e.id)));}
+/* which document a packing row stands for (older saved lists have no key, so the name decides) */
+function docKeyOf(it){
+  if(it.doc&&it.doc!=='license')return it.doc;const n=S(it.name);
+  if(/רישיון נהיגה בינלאומי|רשיון נהיגה בינלאומי/.test(n))return 'intlLicense';if(it.doc==='license'||/^רישיון נהיגה|^רשיון נהיגה/.test(n))return 'license';
+  if(/נייטרוקס|nitrox/i.test(n))return 'nitrox';if(/^כרטיסי טיסה/.test(n))return 'tickets';return '';}
+const PHYSICAL_DOCS=new Set(['passport','license','intlLicense']); /* only these travel on paper */
+function digitalOnly(it){const k=docKeyOf(it);return k&&!PHYSICAL_DOCS.has(k);}
+function findCopy(k){const re=DOC_NAME_RE[k];if(k==='tickets'||k==='boarding')return null;
+  if(k==='travelIns'){const t=(data.docs||[]).find(d=>(d.links||[]).some(l=>l.t==='info'&&l.id==='insurance')||re.test(d.name));if(t)return {scope:'trip',d:t};}
+  const m=myDocs().find(d=>re&&re.test(d.name));if(m)return {scope:'my',d:m};
+  const t=(data.docs||[]).find(d=>re&&re.test(d.name));return t?{scope:'trip',d:t}:null;}
+function itemPacked(it){const ck=copyKey(it);if(ck)return docCopy(ck);if(digitalOnly(it))return docCopy(docKeyOf(it));return !!it.packed;}
 function itemQty(it){if(it.auto==='days'){const n=Math.min(tripDays(),10);return n?String(n):'';}return S(it.qty);}
 function kg(v){const n=parseFloat(String(v||'').replace(',','.'));return isFinite(n)?n:0;}
 function fmtKg(n){return (Math.round(n*10)/10).toString()+' ק״ג';}
@@ -2675,11 +2713,17 @@ function sudokuItems(){
 function allPackItems(){return (data.packItems||[]).concat(sudokuItems());}
 function bagTotals(){const t={personal:0,trolley:0,suitcase:0};allPackItems().forEach(it=>{const q=parseInt(itemQty(it))||1;t[it.bag||'suitcase']+=kg(it.weight)*q;});return t;}
 function packRow(it){
-  const pk=itemPacked(it),q=itemQty(it),auto=it.doc&&docReady(it.doc)&&!it.packed;
+  const pk=itemPacked(it),q=itemQty(it),ck=copyKey(it),dk=docKeyOf(it),dig=digitalOnly(it),valid=k=>['passport','license','travelIns','diveIns'].includes(k)?docReady(k):true;
+  const fk=['tickets','boarding'].includes(ck||dk)?(ck||dk):'',miss=fk?flightsMissing(fk):[];
+  const st=fk?` · <span class="${pk?'okc':'noc'}">${pk?(fk==='boarding'?'✓ לכל הטיסות יש כרטיס עלייה':'✓ לכל הטיסות יש כרטיס באפליקציה'):'חסר ל-'+miss.length+' מתוך '+liveFlights().length+' טיסות'}</span>`:
+    dig?` · <span class="${pk?'okc':'noc'}">${pk?'📄 העותק באפליקציה – מספיק':'📄 אין עותק באפליקציה'}</span>${pk&&!valid(dk)?' · <span class="noc">⚠ לא בתוקף לטיול</span>':''}`:
+    dk?` · <span class="${valid(dk)?'okc':'noc'}">${dk==='intlLicense'?'':valid(dk)?'✓ בתוקף לטיול · ':'⚠ אין פרטים בתוקף לטיול · '}</span><span class="${docCopy(dk)?'okc':'noc'}">📄 ${docCopy(dk)?'יש עותק באפליקציה':'אין עותק באפליקציה'}</span>`:
+    it.doc?` · <span class="${docReady(it.doc)?'okc':'noc'}">${docReady(it.doc)?'✓ בתוקף לטיול':'⚠ אין פרטים בתוקף לטיול'}</span> · <span class="${docCopy(it.doc)?'okc':'noc'}">📄 ${docCopy(it.doc)?'יש עותק באפליקציה':'אין עותק באפליקציה'}</span>`:
+    ck?` · <span class="${pk?'okc':'noc'}">${pk?'✓ נמצא ב"המסמכים שלי"':'עוד אין עותק ב"המסמכים שלי"'}</span>`:'';
   const warn=it.lithium&&it.bag==='suitcase'?' <span class="tag" style="background:#FFF4D6;color:var(--ink)">⚠ סוללה – לא במזוודה</span>':'';
   return `<div class="packrow ${pk?'on':''}"><button class="pk" data-act="${it.sud?'sudToggle':'packToggle'}" data-id="${it.id}" type="button" aria-label="נארז">${pk?'✓':''}</button>
     <button class="pn" data-act="${it.sud?'sudoku':'packEdit'}" data-id="${it.id}" type="button"><span>${esc(it.name)}${q?' · '+esc(q):''}${warn}</span>
-    <span class="pm">${BAGS[it.bag||'suitcase']}${kg(it.weight)?' · '+fmtKg(kg(it.weight)*(parseInt(q)||1)):''}${auto?' · ✓ במסמכים':''}</span></button></div>`;
+    <span class="pm">${ck||dig?'עותק דיגיטלי':BAGS[it.bag||'suitcase']}${kg(it.weight)?' · '+fmtKg(kg(it.weight)*(parseInt(q)||1)):''}${st}</span></button></div>`;
 }
 function openPack(){
   const pm=packMeta(),items=allPackItems(),view=pm.view||'cat';
@@ -3015,6 +3059,11 @@ function calPlan(){
         conn?'':`להגיע לשדה עד ${minusMin(e.time,buf)}`,trav&&!conn?`לצאת עד ${minusMin(e.time,buf+trav)} (נסיעה ${fmtDur(trav)})`:'',
         e.terminal?'טרמינל '+e.terminal:'',e.booking?'קוד הזמנה '+e.booking:'',e.airline||''].filter(Boolean).join('\n'),
       location:e.fromName||e.fromCode||'',label:`${dayLabel(e.date)} · ${e.title} · ${note}`});
+  }
+  for(const e of liveFlights()){
+    if(e.checkedIn||isConnection(e))continue;const o=checkinOpenAt(e);if(!o||o.ms<Date.now())continue;
+    items.push({uid:'checkin-'+e.id,start:o.ms,end:o.ms+900000,alarm:0,summary:`🎫 נפתח צ׳ק-אין: ${e.title}${e.flightNo?' · '+e.flightNo:''}`,
+      desc:[e.checkinCode?'קוד צ׳ק-אין: '+e.checkinCode:'',S(e.checkinUrl)||checkinDefaults(e).url].filter(Boolean).join('\n'),label:`צ׳ק-אין נפתח · ${e.title} · ${fmtLocalAt(o.ms,tzOf(e.fromCode))}`});
   }
   for(const e of data.events.filter(x=>!isFlight(x)&&x.cal&&x.status!=='cancelled')){
     const tz=tzAt(e.date,e.time),trav=+e.travelMin||0,start=wallToUTC(e.date,e.time,tz);
@@ -3606,6 +3655,43 @@ async function memMakePack(){
   shareBlob(new Blob([txt],{type:'application/json'}),'memory-pack-'+fileStamp()+'.json','application/json',()=>msg('החבילה נוצרה ✓ ('+mb+' MB)'));
 }
 /* ===== Flight status links ===== */
+/* ===== Check-in ===== */
+let docPreset=null;
+/* Opening hours and pages, checked against the airlines' own pages (Dec 2026); Garuda was not confirmed on an official page */
+const CHECKIN_AIRLINES=[
+  {re:/flydubai|^FZ/i,h:48,url:'https://www.flydubai.com/en/flying-with-us/check-in/online-check-in/'},
+  {re:/^EK|emirates/i,h:48,url:'https://www.emirates.com/english/manage-booking/online-check-in/'},
+  {re:/^GA|garuda/i,h:24,url:'https://www.garuda-indonesia.com/'},
+  {re:/^IU|super air ?jet/i,h:12,url:'https://www.bookcabin.com/'}];
+function checkinDefaults(e){
+  const keys=[S(e.opFlightNo),S(e.airline)+' '+S(e.details).slice(0,60),S(e.flightNo)];
+  /* a codeshare operated by another airline checks in with the operating airline */
+  if(/מופעל ע.?״?י\s*flydubai|operated by flydubai/i.test(S(e.airline)+S(e.details)))return CHECKIN_AIRLINES[0];
+  for(const k of keys){const a=CHECKIN_AIRLINES.find(x=>x.re.test(k.trim()));if(a)return a;}
+  return {h:0,url:''};
+}
+function checkinOpenAt(e){const h=+(e.checkinOpenH||checkinDefaults(e).h);if(!h)return null;
+  const dep=wallToUTC(e.date,e.time,tzOf(e.fromCode));return {h,ms:dep-h*3600000};}
+function fmtLocalAt(ms,tz){const p={};new Intl.DateTimeFormat('en-GB',{timeZone:tz||HOME_TZ,day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(x=>p[x.type]=x.value);
+  return (+p.day)+'.'+(+p.month)+' בשעה '+p.hour+':'+p.minute;}
+function boardingDocs(e){return (data.docs||[]).filter(d=>(d.links||[]).some(l=>l.t==='event'&&l.id===e.id)&&/עלייה|boarding/i.test(d.name));}
+function checkinLine(e){
+  if(!isFlight(e)||e.status==='cancelled')return '';
+  if(e.checkedIn)return `<br>🎫 <b>צ׳ק-אין בוצע</b>${boardingDocs(e).length?' · 📎 כרטיס עלייה':''}`;
+  const o=checkinOpenAt(e);if(!o)return e.checkinCode?`<br>🎫 קוד צ׳ק-אין: <span dir="ltr">${esc(e.checkinCode)}</span>`:'';
+  const tz=tzOf(e.fromCode)||HOME_TZ,open=Date.now()>=o.ms;
+  return `<br>🎫 צ׳ק-אין ${open?'<b>פתוח עכשיו</b>':'נפתח '+fmtLocalAt(o.ms,tz)}${e.checkinCode?` · קוד <span dir="ltr">${esc(e.checkinCode)}</span>`:''}`;
+}
+function checkinBlock(e){
+  const d=checkinDefaults(e),url=S(e.checkinUrl)||d.url,o=checkinOpenAt(e),tz=tzOf(e.fromCode)||HOME_TZ,bd=boardingDocs(e);
+  return `<div class="ciblock"><h4>🎫 צ׳ק-אין</h4>
+    ${e.checkinCode?`<p>קוד צ׳ק-אין: <b dir="ltr">${esc(e.checkinCode)}</b> <button class="b" data-act="ciCopy" data-id="${e.id}" type="button">העתקה</button></p>`:`<p class="locline">אין קוד צ׳ק-אין. אם הוא שונה מקוד ההזמנה – להוסיף בעריכת הטיסה.</p>`}
+    ${o?`<p>נפתח: ${fmtLocalAt(o.ms,tz)} (${o.h} שעות לפני ההמראה, שעון ${esc(e.fromCode||'')})${isConnection(e)?' · טיסת המשך – בדרך כלל הצ׳ק-אין נעשה יחד עם הטיסה הראשונה בהזמנה':''}</p>`:''}
+    <div class="btns">${url&&!RO?`<a class="b" href="${esc(url)}" target="_blank" rel="noopener">לדף הצ׳ק-אין</a>`:''}
+      ${RO?'':`<button class="b ${e.checkedIn?'on':''}" data-act="ciDone" data-id="${e.id}" type="button">${e.checkedIn?'✓ צ׳ק-אין בוצע':'בוצע צ׳ק-אין?'}</button>
+      <button class="b" data-act="ciBoard" data-id="${e.id}" type="button">📎 ${bd.length?'עוד כרטיס עלייה':'צירוף כרטיס עלייה'}</button>`}</div>
+    ${bd.map(x=>`<button class="tripitem" data-act="openDoc" data-scope="trip" data-doc="${x.id}" type="button"><span class="t">📄 ${esc(x.name)}</span></button>`).join('')}</div>`;
+}
 function flightStatusBtns(e){
   if(!isFlight(e))return '';const no=S(e.opFlightNo||e.flightNo).replace(/\s+/g,'').toUpperCase();if(!no)return '';
   return `<a class="b" href="https://www.google.com/search?q=${encodeURIComponent(no+' flight status')}" target="_blank" rel="noopener">✈ סטטוס טיסה</a><a class="b" href="https://www.flightaware.com/live/flight/${encodeURIComponent(no)}" target="_blank" rel="noopener">FlightAware</a>`;
@@ -3626,6 +3712,9 @@ document.addEventListener('click',x=>{
   else if(a==='homeTravel')openHome(t.dataset.which);
   else if(a==='docs')openDocs();
   else if(a==='calOpen')openCal();
+  else if(a==='ciDone'){const e=ev(id);if(e){e.checkedIn=!e.checkedIn;e.updated=stamp();save();openDetails(id);render(true);}}
+  else if(a==='ciCopy'){const e=ev(id);if(e){const c=S(e.checkinCode);try{navigator.clipboard.writeText(c).then(()=>toast('הקוד הועתק: '+c),()=>toast(c));}catch(x){toast(c);}}}
+  else if(a==='ciBoard'){const e=ev(id);if(e){docScope='trip';docPreset={links:[{t:'event',id:e.id}],name:'כרטיס עלייה – '+S(e.flightNo||stopTitle(e))};docInput.click();}}
   else if(a==='goDay')goToDay(ds);
   else if(a==='goTop'){closeSheet();window.scrollTo({top:0});setTimeout(updateNav,60);}
   else if(a==='wx')openWx(ds);
@@ -3650,7 +3739,8 @@ document.addEventListener('click',x=>{
   else if(a==='pack')openPack();
   else if(a==='packView'){packMeta().view=t.dataset.v;save();openPack();}
   else if(a==='packAttach')packAttach(t.dataset.id);
-  else if(a==='packToggle')packToggle(id);
+  else if(a==='packToggle'){const it=(data.packItems||[]).find(x=>x.id===id);
+    if(it&&(copyKey(it)||digitalOnly(it))){const c=findCopy(copyKey(it)||docKeyOf(it));if(c)openDoc(c.scope,c.d.id);else openDocs();}else packToggle(id);}
   else if(a==='packEdit')packEdit(id);
   else if(a==='packAdd')packEdit(null);
   else if(a==='packDel')packDel(id);
