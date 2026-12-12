@@ -251,6 +251,12 @@ a[href^="tel:"]{unicode-bidi:isolate;direction:ltr;white-space:nowrap;display:in
 .pm .okc{color:var(--purple)}.pm .noc{color:var(--red)}
 .ciblock .btns .b{flex:1 1 9rem;justify-content:center}
 .ciblock{border:1px solid var(--lilac-light);border-radius:.8rem;padding:.4rem .7rem;margin:.5rem 0}.ciblock h4{margin:.2rem 0}
+.rdy{display:flex;gap:.4rem;align-items:center;border-inline-start:4px solid var(--gold);background:var(--white);border-radius:.6rem;padding:.3rem .5rem;margin:.35rem 0}
+.rdy.red{border-inline-start-color:var(--red)}.rdy .pn{flex:1;min-width:0;text-align:start;background:none;border:0;font:inherit;color:var(--ink);display:flex;flex-direction:column;cursor:pointer}
+.rdy .pm{font-size:.8rem;color:var(--purple)}.rdy .b{flex:none}
+.b.readyred{border-color:var(--red);color:var(--red)}
+.syncline{font-size:.85rem;color:var(--ink-soft);margin:.3rem 0}.syncline.warn{color:var(--red)}
+.mapwrap.picking{outline:3px solid var(--gold);cursor:crosshair}
 .recline{margin:.3rem 0 0;background:var(--lilac-light);color:var(--purple-dark);border-radius:.8rem;padding:.45rem .7rem;font-size:.92rem}
 .sudgrid .rowh small{display:block;writing-mode:horizontal-tb;transform:rotate(180deg);font-size:.7rem;margin-top:.2rem}
 .sudgrid .rowh small.ok{color:var(--purple)}
@@ -682,6 +688,8 @@ function render(keepScroll){
   let html=`<section class="tripcard"><h1>${esc(data.meta.name)}</h1>
     <div class="range">${esc(fmtRange(rg.first,rg.last))} · ${rg.count} ${rg.count===1?'יום':'ימים'}</div>
     ${data.meta.notes?`<div class="notes">${esc(data.meta.notes)}</div>`:''}
+    ${syncLine()}
+    ${(()=>{if(RO)return '';let c;try{c=readyCounts();}catch(e){return '';}return c.red?`<button class="warnline" data-act="readyOpen" type="button">⚠ ${c.red===1?'פריט אחד':c.red+' פריטים'} חובה לתקן – מוכנות לטיול</button>`:'';})()}
     ${(()=>{if(RO)return '';const n=openNights().length;const u=unbookedStays();return (n?`<button class="warnline" data-act="openNights" type="button">⚠ ${n===1?'לילה אחד':n+' לילות'} בלי לינה</button>`:'')
       +(u.length?`<button class="warnline" data-act="openNights" type="button">⚠ ${u.length===1?'לינה אחת עוד לא מוזמנת: '+esc(u[0].name):u.length+' לינות עוד לא מוזמנות'}</button>`:'');})()}
     ${docWarnings().map(w=>`<button class="warnline" data-act="docs" type="button">${esc(w)}</button>`).join('')}
@@ -779,7 +787,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 52</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 1.1</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -866,7 +874,7 @@ function dmyDates(root){hm24Times(root);
     b.addEventListener('click',()=>{try{di.showPicker();}catch(e){t.focus();}});
   });
 }
-function closeSheet(){sheet.hidden=true;panel.innerHTML='';if(typeof pendingAsk==='function'){const p=pendingAsk;pendingAsk=null;p('cancel');}}
+function closeSheet(){sheet.hidden=true;panel.innerHTML='';pendingAttach=null;if(typeof pendingAsk==='function'){const p=pendingAsk;pendingAsk=null;p('cancel');}}
 
 function openDetails(id){
   const e=ev(id); if(!e)return;
@@ -971,33 +979,80 @@ function loadLeaflet(){
 }
 async function openDayMap(ds){
   const day=dayOf(ds), evs=eventsOf(ds).filter(e=>e.status!=='cancelled');
-  const withLoc=evs.filter(e=>e.lat!==undefined&&e.lat!==''&&e.lat!==null);
-  const list=evs.map((e,i)=>`<li>${i+1}. ${esc(e.title)} · <span dir="ltr">${esc(e.time)}</span>${withLoc.includes(e)?'':' (אין מיקום)'}</li>`).join('');
+  const has=e=>e.lat!==undefined&&e.lat!==''&&e.lat!==null;
+  const drawList=()=>evs.map((e,i)=>`<li>${i+1}. ${esc(isFlight(e)?stopTitle(e):e.title)} · <span dir="ltr">${esc(e.time)}</span>${has(e)?'':` <span class="locline">(אין מיקום)</span>${RO?'':` <button class="b" data-act="mapPick" data-id="${e.id}" type="button">לסמן על המפה</button> <button class="b" data-act="myLoc" data-id="${e.id}" type="button">המיקום שלי עכשיו</button>`}`}</li>`).join('');
   openSheet(`<h3>מפת היום</h3><div class="m">${esc(dayLabel(ds))} · ${esc(day.title)}</div>
-    ${withLoc.length?'<div class="mapwrap" id="dayMap"></div>':'<p class="locline" style="margin-top:.6rem">לתחנות של היום הזה עוד אין מיקום. אפשר לשמור מיקום בכל תחנה עם הכפתור "המיקום שלי עכשיו".</p>'}
-    <div class="saved" id="mapMsg"></div><ol style="padding-inline-start:1.2rem;margin:.6rem 0 0;list-style:none">${list}</ol>`);
-  if(!withLoc.length)return;
-  try{await loadLeaflet();}catch(err){
-    document.getElementById('dayMap').remove();
-    const m=document.getElementById('mapMsg');if(m)m.textContent='⚠ אין חיבור לאינטרנט, לכן אי אפשר להציג את המפה. רשימת התחנות למטה.';return;
-  }
-  const el=document.getElementById('dayMap'); if(!el)return;
-  const map=L.map(el,{zoomControl:true});
+    <div class="mapwrap" id="dayMap"></div><div class="saved" id="mapMsg"></div>
+    <p class="locline">${RO?'':'נקודה במקום לא נכון – לגרור אותה למקום הנכון. '}מיקומים לפי כתובת: © OpenStreetMap / Nominatim.</p>
+    <ol id="mapList" style="padding-inline-start:1.2rem;margin:.6rem 0 0;list-style:none">${drawList()}</ol>`);
+  const msg=t=>{const m=document.getElementById('mapMsg');if(m)m.textContent=t;};
+  try{await loadLeaflet();}catch(err){const el=document.getElementById('dayMap');if(el)el.remove();msg('⚠ אין חיבור לאינטרנט, והמפה עוד לא נשמרה במכשיר. רשימת התחנות למטה.');return;}
+  const el=document.getElementById('dayMap');if(!el)return;
+  const map=L.map(el,{zoomControl:true});mapCtx={map,ds,evs,pick:null};
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-  const today=iso(new Date()), curE=ds===today?currentStop(evs,nowHM()).cur:null;
-  const pts=[];
-  for(const e of withLoc){
-    const n=evs.indexOf(e)+1, cls=e===curE?'cur':e.status==='done'?'done':'';
-    const icon=L.divIcon({className:'',html:`<div class="numpin ${cls}">${n}</div>`,iconSize:[30,30],iconAnchor:[15,15]});
-    const ph=e.photos.length?await photoGet(e.photos[e.photos.length-1].id):null;
-    L.marker([e.lat,e.lng],{icon}).addTo(map).bindPopup(`<div class="pop"><b>${esc(e.title)}</b><br><span dir="ltr">${esc(e.time)}</span> · ${esc(e.local)}${ph?`<img src="${ph}" alt="">`:''}</div>`);
-    pts.push([e.lat,e.lng]);
-  }
-  if(pts.length>1)L.polyline(pts,{color:'#6B3FA0',weight:4,dashArray:'2 10',lineCap:'round'}).addTo(map);
-  if(pts.length===1)map.setView(pts[0],15);else map.fitBounds(pts,{padding:[30,30]});
+  if(!navigator.onLine)msg('אין אינטרנט – מוצגות הנקודות והמסלול בלי רקע של רחובות.');
+  const today=iso(new Date()),curE=ds===today?currentStop(evs,nowHM()).cur:null;
+  let layer=L.layerGroup().addTo(map),first=true;
+  const draw=async()=>{
+    layer.clearLayers();const pts=[];
+    for(const e of evs){if(!has(e))continue;
+      const n=evs.indexOf(e)+1,cls=e===curE?'cur':e.status==='done'?'done':'';
+      const icon=L.divIcon({className:'',html:`<div class="numpin ${cls}">${n}</div>`,iconSize:[30,30],iconAnchor:[15,15]});
+      const ph=(e.photos||[]).length?await photoGet(e.photos[e.photos.length-1].id):null;
+      const mk=L.marker([+e.lat,+e.lng],{icon,draggable:!RO}).addTo(layer).bindPopup(`<div class="pop"><b>${esc(isFlight(e)?stopTitle(e):e.title)}</b><br><span dir="ltr">${esc(e.time)}</span> · ${esc(e.local||'')}${e.geoAuto?'<br><small>מיקום לפי הכתובת – אפשר לגרור אם לא מדויק</small>':''}${ph?`<img src="${ph}" alt="">`:''}</div>`);
+      mk.on('dragend',()=>{const p=mk.getLatLng();e.lat=+p.lat.toFixed(6);e.lng=+p.lng.toFixed(6);e.geoAuto=false;e.updated=stamp();save();draw();toast('המיקום עודכן');});
+      pts.push([+e.lat,+e.lng]);}
+    if(pts.length>1)L.polyline(pts,{color:'#6B3FA0',weight:4,dashArray:'2 10',lineCap:'round'}).addTo(layer);
+    if(first&&pts.length){first=false;if(pts.length===1)map.setView(pts[0],15);else map.fitBounds(pts,{padding:[30,30]});}
+    const ul=document.getElementById('mapList');if(ul)ul.innerHTML=drawList();
+    return pts.length;
+  };
+  map.on('click',ev0=>{const c=mapCtx;if(!c||!c.pick)return;const e=ev(c.pick);c.pick=null;el.classList.remove('picking');if(!e)return;
+    e.lat=+ev0.latlng.lat.toFixed(6);e.lng=+ev0.latlng.lng.toFixed(6);e.geoAuto=false;e.updated=stamp();save();draw();msg('');toast('המיקום נשמר');});
+  let n=await draw();
+  if(!n){const city=places()[day.city];if(city)map.setView([city.lat,city.lng],11);else map.setView([0,110],3);}
   setTimeout(()=>map.invalidateSize(),150);
+  /* find missing places by address, one request per second (OpenStreetMap's rule) */
+  if(RO||!navigator.onLine)return;
+  const todo=evs.filter(e=>!has(e)&&!isFlight(e)&&geoQuery(e,day)&&e.geoMiss!==geoQuery(e,day));
+  let k=0,found=0;
+  for(const e of todo){
+    if(!document.getElementById('dayMap'))return;
+    k++;msg(`מאתרת מיקומים לפי הכתובת… ${k} מתוך ${todo.length}`);
+    const q=geoQuery(e,day);
+    try{const r=await fetchJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q),8000);
+      if(r&&r[0]){e.lat=+(+r[0].lat).toFixed(6);e.lng=+(+r[0].lon).toFixed(6);e.geoAuto=true;delete e.geoMiss;found++;}else e.geoMiss=q;
+      e.updated=stamp();save();await draw();
+    }catch(x){}
+    await new Promise(r=>setTimeout(r,1100));
+  }
+  if(todo.length){const m2=evs.filter(e=>!has(e)&&!isFlight(e)).length;
+    msg(found?`נמצאו ${found} מיקומים לפי הכתובת.${m2?' לתחנות שלא נמצאו – "לסמן על המפה".':''}`:(m2?'לא נמצאו מיקומים לפי הכתובת. אפשר "לסמן על המפה".':''));
+    if(found&&n===0){const pts=evs.filter(has).map(e=>[+e.lat,+e.lng]);if(pts.length===1)map.setView(pts[0],15);else if(pts.length)map.fitBounds(pts,{padding:[30,30]});}}
 }
-
+let mapCtx=null;
+function geoQuery(e,day){
+  const a=S(e.address).trim();if(a&&!/^(raja ampat|sorong|jakarta|bali)$/i.test(a))return a;
+  const l=S(e.local).trim();if(!l||/[֐-׿]/.test(l))return '';
+  const pl=places()[day&&day.city];return l+(pl&&pl.label?', '+pl.label:'');
+}
+function mapPick(id){const c=mapCtx;if(!c)return;c.pick=id;const el=document.getElementById('dayMap');if(el){el.classList.add('picking');el.scrollIntoView({block:'center'});}
+  const m=document.getElementById('mapMsg');if(m)m.textContent='לוחצים על המקום במפה כדי לשמור אותו.';}
+/* Export all places of the trip as a map file (KML) for an offline map app */
+function kmlEsc(v){return S(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function exportKml(){
+  const has=e=>e.lat!==undefined&&e.lat!==''&&e.lat!==null;
+  const days=sortedDays();let n=0;
+  const folders=days.map((d,i)=>{const evs=eventsOf(d.date).filter(e=>e.status!=='cancelled'&&has(e));
+    const sts=data.stays.filter(st=>st.checkinDate===d.date&&has(st));
+    const pm=[...evs.map(e=>({nm:(isFlight(e)?stopTitle(e):e.title),t:e.time,lat:e.lat,lng:e.lng,ds:[e.local,e.address,e.details].filter(Boolean).join(' · ')})),
+      ...sts.map(st=>({nm:'🛏 '+st.name,t:st.checkinTime||'',lat:st.lat,lng:st.lng,ds:[st.local,st.address].filter(Boolean).join(' · ')}))];
+    if(!pm.length)return '';n+=pm.length;
+    return `<Folder><name>${kmlEsc('יום '+(i+1)+' · '+fmtDate(d.date)+' · '+(d.title||''))}</name>${pm.map(p=>`<Placemark><name>${kmlEsc((p.t?p.t+' ':'')+p.nm)}</name><description>${kmlEsc(p.ds)}</description><Point><coordinates>${+p.lng},${+p.lat},0</coordinates></Point></Placemark>`).join('')}</Folder>`;}).join('');
+  if(!n){toast('עוד אין מיקומים לתחנות. פותחים את "מפת היום" עם אינטרנט, והמיקומים יימצאו לפי הכתובות.');return;}
+  const kml=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${kmlEsc(data.meta.name)}</name>${folders}</Document></kml>`;
+  shareFile(kml,(S(data.meta.name).replace(/[\\/:*?"<>|]/g,'').slice(0,40)||'trip')+'.kml',()=>toast(n+' מקומות יוצאו לקובץ מפה'),'application/vnd.google-earth.kml+xml');
+}
 function openEdit(id,date){
   let e=id?ev(id):{id:null,date,time:'12:00',title:'',local:'',address:'',details:'',bgShort:'',bgMore:'',travelMode:'walk',travelMin:'',travelEst:false};
   const opt=v=>`<option value="${v}" ${e.travelMode===v?'selected':''}>${MODE[v].name}</option>`;
@@ -1033,7 +1088,7 @@ function openEdit(id,date){
       Object.assign(e,f,{updated:stamp()}); if(travelChanged){e.travelEst=false;e.travelStale=false;const p=prevPoint(e);e.travelFrom=p?p.id:null;}
       touchDay(oldDate);
     }else{
-      data.events.push(Object.assign({id:uid(),sources:'',status:'planned',note:'',travelEst:false,photos:[],updated:stamp()},f));
+      const nid=uid();data.events.push(Object.assign({id:nid,sources:'',status:'planned',note:'',travelEst:false,photos:[],updated:stamp()},f));attachPendingTo('event',nid);
       if(!dayOf(f.date))data.days.push({date:f.date,title:'יום חדש',sub:'',type:'city',summary:'',updated:stamp(),exported:''});
     }
     save();closeSheet();render(true);
@@ -1083,10 +1138,11 @@ function openTrips(){
   const item=x=>`<button class="tripitem ${x.id===activeId?'on':''}" data-act="openTrip" data-tid="${x.id}" type="button">
     <span class="t">${esc(x.name)}${x.viewOf?' · לצפייה':''}${x.id===activeId?' · פתוח עכשיו':''}</span><span class="m">${esc(fmtRange(x.first,x.last))}${x.count?' · '+x.count+' ימים':''}</span></button>`;
   const sec=(k,l)=>groups[k].length?`<h4>${l}</h4><div class="triplist">${groups[k].map(item).join('')}</div>`:'';
-  const gone=(idx.gone||[]);
+  const gone=(idx.gone||[]);const lost=Object.entries(snapIndex()).filter(([tid,l])=>l.length&&!idxEntry(tid)&&!(idx.gone||[]).some(g=>g.tid===tid));
   openSheet(`<h3>הטיולים שלי</h3>${sec('now','עכשיו')}${sec('soon','בקרוב')}${sec('past','היו')}
     ${gone.length&&!RO?`<h4>נמחקו במכשיר הזה – עוד לא סונכרנו</h4><p class="locline">בסנכרון הבא הם יעברו לפח של הדרייב. אם מחקת בטעות – לבטל כאן לפני הסנכרון, והטיול יחזור מהדרייב בסנכרון.</p>
       ${gone.map((g,i)=>`<div class="cmp"><div class="k">🗑 ${esc(g.name||'טיול')}</div><div class="btns"><button class="b g" data-act="undoGone" data-i="${i}" type="button">↩ לבטל את המחיקה</button></div></div>`).join('')}`:''}
+    ${lost.length&&!RO?`<h4>טיולים שנמחקו – אפשר לשחזר</h4>${lost.map(([tid,l])=>`<div class="cmp"><div class="k">🕘 ${esc(l[0].name||'טיול')}</div><div class="btns"><button class="b" data-act="snapGone" data-tid="${tid}" type="button">גרסאות שמורות</button></div></div>`).join('')}`:''}
     <div class="btns" style="margin-top:1rem"><button class="b g" data-act="newTrip" type="button">+ טיול חדש</button>
     <button class="b" data-act="importTrip" type="button">טעינת טיול מקובץ</button>
     <button class="b" data-act="pasteTrip" type="button">הדבקת טיול כטקסט</button></div>
@@ -1134,6 +1190,10 @@ function openTripEdit(){
       <label class="f chk"><input type="checkbox" name="sync" ${idxEntry(activeId).noSync?'':'checked'}> לסנכרן את הטיול הזה בין המכשירים</label>
       <div class="btns" style="margin-top:1rem"><button class="b p" type="submit">שמירה</button>
       ${many?'<button class="b r" type="button" data-act="delTrip">מחיקת הטיול</button>':''}</div>
+      <h4>בדיקות</h4>
+      <div class="btns"><button class="b" type="button" data-act="readyOpen">${(()=>{try{const c=readyCounts();return '✅ מוכנות לטיול'+(c.red||c.gold?' · '+(c.red?c.red+' 🔴':'')+(c.red&&c.gold?' · ':'')+(c.gold?c.gold+' 🟡':''):' ✓');}catch(e){return '✅ מוכנות לטיול';}})()}</button>
+        <button class="b" type="button" data-act="offOpen">📴 מוכן לשטח (במכשיר הזה)</button></div>
+      <div class="btns"><button class="b" type="button" data-act="kmlOut">🗺 ייצוא למפה (קובץ KML)</button><button class="b" type="button" data-act="snapOpen">🕘 שחזור גרסה קודמת</button></div>
       <div class="saved" id="syncMsg"></div>
     </form>`);
   document.getElementById('teForm').onsubmit=x=>{
@@ -1191,7 +1251,8 @@ function cleanTrip(p){
   if((p.stays||[]).length>stays.length)fixes.push('לינה בלי תאריכים תקינים דולגה');
   const alternatives=(p.alternatives||[]).filter(a=>a&&S(a.title)).map(a=>Object.assign({},a,{id:S(a.id)||('a'+uid()),city:S(a.city),indoor:!!a.indoor,used:false,
     local:S(a.local),address:S(a.address)||S(a.local),details:S(a.details),bgShort:S(a.bgShort),bgMore:S(a.bgMore),sources:S(a.sources)}));
-  return {meta:{name:S(p.trip&&p.trip.name)||('טיול '+(days[0]?days[0].date:'')),notes:S(p.trip&&p.trip.notes)},days,events,stays,alternatives,fixes};
+  const places={};const pp=p.trip&&p.trip.places;if(pp&&typeof pp==='object')Object.keys(pp).forEach(k=>{const v=pp[k];if(v&&isFinite(+v.lat)&&isFinite(+v.lng)&&Math.abs(+v.lat)<=90&&Math.abs(+v.lng)<=180)places[k]={lat:+v.lat,lng:+v.lng,label:S(v.label)};});
+  return {meta:Object.assign({name:S(p.trip&&p.trip.name)||('טיול '+(days[0]?days[0].date:'')),notes:S(p.trip&&p.trip.notes)},Object.keys(places).length?{places}:{}),days,events,stays,alternatives,fixes};
 }
 /* Takes JSON even when it is wrapped in extra text or a ```json block, as AI chats often do */
 function parseTripText(t){
@@ -1301,7 +1362,8 @@ function openAddChooser(ds){
       <button class="b" data-act="addStop" data-date="${ds}" type="button">${PIN}<span>תחנה</span></button>
       <button class="b" data-act="addFlight" data-date="${ds}" type="button">${PLANE}<span>טיסה</span></button>
       <button class="b" data-act="addStay" data-date="${ds}" type="button">${BED}<span>לינה</span></button>
-    </div>`);
+    </div>
+    ${RO?'':`<div class="btns" style="margin-top:.6rem"><button class="b g" data-act="fromDoc" data-date="${ds}" type="button">📄 מתוך מסמך או תמונה</button></div>`}`);
 }
 
 /* Flights */
@@ -1348,7 +1410,7 @@ function openFlightEdit(id,date){
     f.title=(f.fromCode||'')+' ← '+(f.toCode||''); f.local=f.fromName||f.fromCode; f.address=f.fromName||f.fromCode;
     if(id){const oldDate=e.date;const tc=f.travelMin!==String(e.travelMin||'')||f.travelMode!==e.travelMode;
       Object.assign(e,f,{updated:stamp()});if(tc){e.travelEst=false;const p=prevPoint(e);e.travelFrom=p?p.id:null;}touchDay(oldDate);}
-    else{data.events.push(Object.assign({id:uid(),kind:'flight',details:'',bgShort:'',bgMore:'',sources:'',status:'planned',note:'',travelEst:false,photos:[],updated:stamp()},f));
+    else{const nid=uid();data.events.push(Object.assign({id:nid,kind:'flight',details:'',bgShort:'',bgMore:'',sources:'',status:'planned',note:'',travelEst:false,photos:[],updated:stamp()},f));attachPendingTo('event',nid);
       if(!dayOf(f.date))data.days.push({date:f.date,title:'יום חדש',sub:'',type:'city',summary:'',updated:stamp(),exported:''});}
     save();closeSheet();render(true);
   };
@@ -1790,7 +1852,7 @@ async function runSync(opts){
       const L=syncable(local);
       if(!p.file){
         step('מעלה לדרייב: '+p.en.name);
-        p.en.driveId=await gdPutTrip(null,folder,p.en.id,L);saveIndex();
+        p.en.driveId=await gdPutTrip(null,folder,p.en.id,L);p.en.lastSync=stamp();p.en.remote={at:stamp(),device:deviceHe()};saveIndex();
         writeTripLocal(p.en.id,L,local);report.trips++;report.newThere++;continue;
       }
       step('מאחדת: '+p.en.name);
@@ -1805,8 +1867,10 @@ async function runSync(opts){
         c.result=resolveConflict(c,a);
       }
       const merged=finishMerge(res.trip);
+      if(!same(merged,L))await snapshot(p.en.id,'לפני סנכרון');
       step('שומרת: '+p.en.name);
       if(!same(merged,R))await gdPutTrip(p.file.id,folder,(p.file.appProperties||{}).tid||p.en.id,merged);
+      p.en.lastSync=stamp();p.en.remote={at:body.savedAt||'',device:body.device||''};if(!same(merged,R))p.en.remote={at:stamp(),device:deviceHe()};
       writeTripLocal(p.en.id,merged,local);saveIndex();
       report.trips++;report.got+=res.got;report.sent+=res.sent;
       if(p.en.id===activeId){data=null;load();}
@@ -1817,7 +1881,7 @@ async function runSync(opts){
       const body=JSON.parse(await gd('files/'+f.id+'?alt=media',{text:true}));
       const tid=(body.tid&&!idxEntry(body.tid))?body.tid:('t'+uid());
       const trip=syncable(body.trip||{});
-      idx.trips.push({id:tid,name:trip.meta.name||'טיול',driveId:f.id,first:'',last:'',count:0});
+      idx.trips.push({id:tid,name:trip.meta.name||'טיול',driveId:f.id,first:'',last:'',count:0,lastSync:stamp(),remote:{at:body.savedAt||'',device:body.device||''}});
       writeTripLocal(tid,trip,null);saveIndex();report.trips++;report.newHere++;
     }
     /* Photos: upload what is only here, download what is only on Drive */
@@ -1847,6 +1911,7 @@ async function runSync(opts){
     step('בודקת מסמכים…');
     await syncMyDocs(folder,report);
     await syncDocFiles(folder,report);
+    try{await driveBackups(folder);}catch(e){if(e&&e.kind==='auth')throw e;}
     /* Shared trips: refresh their view copies */
     for(const en of idx.trips){
       if(en.noSync)continue;const t=readTrip(en.id);if(!t||!t.meta||!t.meta.share||!t.meta.share.fileId)continue;
@@ -2263,6 +2328,7 @@ async function updateFromFile(file){
     const evs=[];p.days.forEach(d=>(d.events||[]).forEach(e=>evs.push(e)));
     const known=evs.filter(e=>ev(e.id)).length+(p.stays||[]).filter(s=>stayById(s.id)).length;
     if(!known){msg('⚠ אף תחנה בקובץ לא נמצאה בטיול הפתוח. ייתכן שהקובץ שייך לטיול אחר – אפשר לטעון אותו כטיול חדש.');return;}
+    save();await snapshot(activeId,'לפני עדכון מקובץ');
     const rep={added:0,updated:0,kept:0,days:0,diffs:[]};
     for(const d of p.days){
       const cur=dayOf(d.date);
@@ -2308,7 +2374,7 @@ async function stopShareCore(sh){
   if((sh.pubPhotos||[]).length){const pm=await photoMapNow();for(const pid of sh.pubPhotos){if(pm.has(pid)){try{await gd('files/'+pm.get(pid)+'/permissions/anyoneWithLink',{method:'DELETE'});}catch(e){}}}}
 }
 function deleteTripNow(){
-  const gone=activeId;const ge=idxEntry(gone);if(ge&&ge.driveId&&!ge.noSync){idx.gone=(idx.gone||[]).concat({driveId:ge.driveId,name:ge.name});}
+  const gone=activeId;try{const t0=readTrip(gone);if(t0)snapshotData(gone,t0,'לפני מחיקת הטיול');}catch(e){}const ge=idxEntry(gone);if(ge&&ge.driveId&&!ge.noSync){idx.gone=(idx.gone||[]).concat({driveId:ge.driveId,name:ge.name,tid:gone});}
   try{localStorage.removeItem(tripKey(gone));localStorage.removeItem(baseKey(gone));}catch(e){}
   idx.trips=idx.trips.filter(x=>x.id!==gone);if(!idx.trips.length){saveIndex();idx=null;try{localStorage.removeItem(IDX_KEY);}catch(e){}}
   activeId=null;data=null;load();saveIndex();closeSheet();render();scrollToFocus();
@@ -3742,6 +3808,294 @@ function checkinBlock(e){
       <button class="b" data-act="ciBoard" data-id="${e.id}" type="button">📎 ${bd.length?'עוד כרטיס עלייה':'צירוף כרטיס עלייה'}</button>`}</div>
     ${bd.map(x=>`<button class="tripitem" data-act="openDoc" data-scope="trip" data-doc="${x.id}" type="button"><span class="t">📄 ${esc(x.name)}</span></button>`).join('')}</div>`;
 }
+/* ===== Trip readiness: one list of what is missing ===== */
+function readyItems(){
+  const out=[],add=(lvl,k,txt,go)=>out.push({lvl,k,txt,go});
+  const rg=rangeOf(data.days);if(!rg.first)return out;
+  const md=myDocs(),pass=md.find(d=>DOC_NAME_RE.passport.test(d.name));
+  if(!pass)add('red','passport','אין דרכון ב"המסמכים שלי" – אי אפשר לבדוק תוקף','docs');
+  else if(!docReady('passport'))add('red','passport',`הדרכון לא בתוקף 6 חודשים מתחילת הטיול (צריך עד ${fmtDate(addMonths(rg.first,6))} לפחות${pass.expiry?'; רשום עד '+fmtDate(pass.expiry):'; אין תאריך תוקף'})`,'docs');
+  if(!docReady('travelIns'))add('red','travelIns','ביטוח נסיעות: אין מספר פוליסה, או שהתאריכים לא מכסים את כל הטיול','info');
+  if(data.events.some(e=>e.status!=='cancelled'&&!isFlight(e)&&isDive(e))&&!docReady('diveIns'))add('red','diveIns','ביטוח צלילה: אין פוליסה שנתית, או שהיא נגמרת לפני סוף הטיול','me');
+  for(const e of flightsMissing('tickets'))add('red','tk:'+e.id,`אין כרטיס משויך לטיסה ${stopTitle(e)} (${fmtDate(e.date)})`,'ev:'+e.id);
+  for(const e of liveFlights())if(chainStart(e).id===e.id&&!S(e.checkinCode).trim())add('red','ci:'+e.id,`אין קוד צ׳ק-אין לטיסה ${stopTitle(e)} (${fmtDate(e.date)})`,'fl:'+e.id);
+  const st=data.stays.slice().sort((a,b)=>S(a.checkinDate).localeCompare(S(b.checkinDate)));
+  for(let i=1;i<st.length;i++)if(st[i].checkinDate&&st[i-1].checkoutDate&&st[i].checkinDate<st[i-1].checkoutDate)
+    add('red','ov:'+st[i-1].id+':'+st[i].id,`שתי לינות באותו לילה: ${st[i-1].name} ו-${st[i].name} (${fmtDate(st[i].checkinDate)})`,'st:'+st[i].id);
+  const fl=liveFlights();for(let i=1;i<fl.length;i++){if(wallToUTC(fl[i].date,fl[i].time,tzOf(fl[i].fromCode))<flightArrUTC(fl[i-1]))
+    add('red','fo:'+fl[i].id,`שתי טיסות חופפות בזמן: ${stopTitle(fl[i-1])} ו-${stopTitle(fl[i])}`,'ev:'+fl[i].id);}
+  for(const e of fl)if(!isConnection(e)&&!flightTravel(e))add('gold','tt:'+e.id,`לא הוזן זמן נסיעה לשדה – ${stopTitle(e)} (${fmtDate(e.date)})`,'fl:'+e.id);
+  const seen=new Map();for(const d of (data.docs||[])){const k=S(d.name).trim().toLowerCase()+'|'+(d.pages||0);
+    if(seen.has(k))add('gold','dup:'+d.id,`מסמך כפול: "${d.name}" מופיע יותר מפעם אחת`,'doc:'+d.id);else seen.set(k,d);}
+  for(const d of (data.docs||[]))if(!(d.links||[]).length)add('gold','ul:'+d.id,`מסמך לא משויך לשום טיסה, לינה או פעילות: "${d.name}"`,'doc:'+d.id);
+  const MARK=/להשלים|לבירור|להחליף\?|TBD/i;
+  for(const e of data.events)if(e.status!=='cancelled'&&!isFlight(e)&&MARK.test(S(e.title)+' '+S(e.details)))add('gold','mk:'+e.id,`פתוח לבירור: ${e.title} (${fmtDate(e.date)})`,'ev:'+e.id);
+  for(const x of data.stays)if(MARK.test(S(x.name)+' '+S(x.notes)))add('gold','mk:'+x.id,`פתוח לבירור: ${x.name} (${fmtDate(x.checkinDate)})`,'st:'+x.id);
+  const pl=places();for(const c of tripCities().keys())if(!pl[c])add('gold','pl:'+c,`אין מיקום למזג האוויר: ${c}`,'places');
+  return out;
+}
+function readyCounts(){const ok=new Set(data.meta.readyOk||[]),it=readyItems().filter(x=>!ok.has(x.k));return {red:it.filter(x=>x.lvl==='red').length,gold:it.filter(x=>x.lvl==='gold').length};}
+function readyBtn(){if(RO)return '';let c;try{c=readyCounts();}catch(e){return '';}
+  return `<button class="b ${c.red?'readyred':''}" data-act="readyOpen" type="button">✅ מוכנות${c.red||c.gold?` · ${c.red?c.red+' 🔴':''}${c.red&&c.gold?' · ':''}${c.gold?c.gold+' 🟡':''}`:' ✓'}</button>`;}
+function openReady(all){
+  const ok=new Set(data.meta.readyOk||[]),items=readyItems(),shown=items.filter(x=>all||!ok.has(x.k)),hidden=items.filter(x=>ok.has(x.k)).length;
+  const row=x=>`<div class="rdy ${x.lvl}"><button class="pn" data-act="readyGo" data-k="${esc(x.go)}" type="button"><span>${x.lvl==='red'?'🔴':'🟡'} ${esc(x.txt)}</span><span class="pm">לתיקון ←</span></button>
+    ${ok.has(x.k)?`<button class="b" data-act="readyUndo" data-k="${esc(x.k)}" type="button">להחזיר</button>`:`<button class="b" data-act="readyOk" data-k="${esc(x.k)}" type="button">בסדר ככה</button>`}</div>`;
+  const red=shown.filter(x=>x.lvl==='red'),gold=shown.filter(x=>x.lvl==='gold');
+  openSheet(`<h3>✅ מוכנות לטיול</h3>
+    ${!red.length&&!gold.length?'<p class="recline">✓ הטיול מוכן – אין מה לתקן.</p>':''}
+    ${red.length?`<h4>חובה לתקן</h4>${red.map(row).join('')}`:''}
+    ${gold.length?`<h4>כדאי לבדוק</h4>${gold.map(row).join('')}`:''}
+    ${hidden?`<p class="locline">${hidden} פריטים סומנו "בסדר ככה". <button class="gm" style="background:none;border:0;padding:0;font:inherit" data-act="readyOpen" data-all="${all?'0':'1'}" type="button">${all?'להסתיר אותם':'להציג גם אותם'}</button></p>`:''}`);
+}
+function readyGo(k){
+  const [t,id]=[k.slice(0,k.indexOf(':')>0?k.indexOf(':'):k.length),k.indexOf(':')>0?k.slice(k.indexOf(':')+1):''];
+  if(t==='docs')openDocs();else if(t==='info')openInfo();else if(t==='me')editMe();else if(t==='places')openPlaces();
+  else if(t==='ev')openDetails(id);else if(t==='fl')openFlightEdit(id);else if(t==='st')openStay(id);
+  else if(t==='doc'){const d=(data.docs||[]).find(x=>x.id===id);if(d)editDoc('trip',id);else openDocs();}
+}
+/* ===== Restore points: on this device before risky steps, and a daily copy on Drive ===== */
+const SNAP_KEY='trip-app-snaps',SNAP_MAX=10,BACKUP_DAYS=30;
+function snapIndex(){try{return JSON.parse(localStorage.getItem(SNAP_KEY)||'{}');}catch(e){return {};}}
+function saveSnapIndex(o){try{localStorage.setItem(SNAP_KEY,JSON.stringify(o));}catch(e){}}
+function tripStats(t){t=t||{};return {events:(t.events||[]).length,stays:(t.stays||[]).length,docs:(t.docs||[]).length,expenses:(t.expenses||[]).length,days:(t.days||[]).length};}
+async function snapshotData(tid,t,reason){
+  try{const at=stamp(),key='snap-'+tid+'-'+Date.now().toString(36);await photoPut(key,JSON.stringify(t));
+    const o=snapIndex(),l=o[tid]||[];l.unshift({key,at,reason,name:(t.meta&&t.meta.name)||'',stats:tripStats(t)});
+    while(l.length>SNAP_MAX){const x=l.pop();await photoDel(x.key);}
+    o[tid]=l;saveSnapIndex(o);}catch(e){}
+}
+async function snapshot(tid,reason){const t=readTrip(tid);if(t)await snapshotData(tid,t,reason);}
+function backupFolderName(){return 'שביל – גיבויים';}
+async function driveBackups(folder){
+  const today=iso(new Date()),done=idx.backups||{};let changed=false;
+  let bf=(await gdList('backups'))[0];
+  const bid=bf?bf.id:(await gd('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:backupFolderName(),mimeType:'application/vnd.google-apps.folder',parents:[folder],appProperties:{shvil:'backups'}})})).id;
+  let existing=null;
+  for(const en of idx.trips){
+    if(en.noSync||en.viewOf||done[en.id]===today)continue;const t=readTrip(en.id);if(!t)continue;
+    if(!existing)existing=await gdList('backup');
+    if(existing.some(f=>{const ap=f.appProperties||{};return ap.day===today&&(ap.tid===en.id||(en.driveId&&ap.fid===en.driveId));})){done[en.id]=today;changed=true;continue;} /* the other device already saved today's copy */
+    step('גיבוי יומי: '+en.name);
+    const meta={name:'גיבוי – '+String(en.name||'טיול').replace(/[\/\\]/g,'-')+' – '+today+'.json',mimeType:'application/json',parents:[bid],appProperties:{shvil:'backup',tid:en.id,fid:en.driveId||'',day:today}};
+    const mp=multipart(meta,new Blob([JSON.stringify({app:'trip-app',kind:'backup',version:1,tid:en.id,savedAt:stamp(),device:deviceHe(),trip:syncable(t)})],{type:'application/json'}));
+    await gd('files?uploadType=multipart&fields=id',{upload:true,method:'POST',headers:mp.headers,body:mp.body});
+    done[en.id]=today;changed=true;
+  }
+  if(changed){idx.backups=done;saveIndex();
+    const cut=iso(addDays(new Date(),-BACKUP_DAYS));
+    for(const f of await gdList('backup')){const d=(f.appProperties||{}).day||'';if(d&&d<cut){try{await gd('files/'+f.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});}catch(e){}}}}
+}
+let snapDrive=[];
+async function openSnaps(tid){
+  const l=(snapIndex()[tid]||[]),en=idxEntry(tid),name=(en&&en.name)||(l[0]&&l[0].name)||'הטיול';
+  const when=at=>{const d=at.slice(0,10),t=new Date(at);return (d===iso(new Date())?'היום':fmtDate(d))+' '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');};
+  const st=x=>`${x.events} תחנות · ${x.stays} לינות · ${x.docs} מסמכים${x.expenses?' · '+x.expenses+' הוצאות':''}`;
+  const draw=(drv,msg)=>openSheet(`<h3>🕘 שחזור גרסה קודמת</h3><div class="m">${esc(name)}</div>
+    <h4>במכשיר הזה</h4>${l.length?l.map(x=>`<button class="tripitem" data-act="snapPick" data-src="local" data-key="${x.key}" data-tid="${tid}" type="button"><span class="t">${when(x.at)} – ${esc(x.reason)}</span><span class="m">${st(x.stats||{})}</span></button>`).join(''):'<p class="locline">עוד אין נקודות שחזור במכשיר הזה.</p>'}
+    <h4>גיבויים יומיים בדרייב</h4>${drv===null?`<p class="locline">${esc(msg||'טוענת…')}</p>`:drv.length?drv.map(f=>`<button class="tripitem" data-act="snapPick" data-src="drive" data-key="${f.id}" data-tid="${tid}" type="button"><span class="t">${fmtDate((f.appProperties||{}).day||'')} – גיבוי יומי</span><span class="m">${esc(f.name)}</span></button>`).join(''):'<p class="locline">אין עדיין גיבויים יומיים לטיול הזה.</p>'}`);
+  draw(null);snapTid=tid;snapDraw=draw;
+  if(gTok&&Date.now()<gExp-60000)snapListDrive();
+  else draw(null,'');
+  const box=[...panel.querySelectorAll('h4')].find(h=>h.textContent.includes('דרייב'));
+  if(box&&!(gTok&&Date.now()<gExp-60000)){const b=document.createElement('div');b.className='btns';b.innerHTML='<button class="b" data-act="snapDrive" type="button">לטעון את הגיבויים מהדרייב</button><span class="saved" id="syncMsg"></span>';box.after(b);}
+}
+let snapTid='',snapDraw=null;
+async function snapListDrive(){
+  try{const all=await gdList('backup');const en=idxEntry(snapTid);snapDrive=all.filter(f=>{const ap=f.appProperties||{};return ap.tid===snapTid||(en&&en.driveId&&ap.fid===en.driveId);}).sort((a,b)=>((b.appProperties||{}).day||'').localeCompare((a.appProperties||{}).day||''));
+    if(snapDraw&&!sheet.hidden)snapDraw(snapDrive);}catch(e){if(snapDraw)snapDraw(null,'אין חיבור לדרייב כרגע – אפשר לשחזר מהמכשיר.');}
+}
+async function snapLoad(src,key){
+  if(src==='local'){const v=await photoGet(key);return v?JSON.parse(v):null;}
+  if(!(gTok&&Date.now()<gExp-60000))return null; /* drive backups are listed only after signing in */
+  const body=JSON.parse(await gd('files/'+key+'?alt=media',{text:true}));return body.trip||null;
+}
+async function snapPreview(src,key,tid){
+  openSheet('<h3>🕘 שחזור</h3><p class="locline">טוענת את הגרסה…</p>');
+  let t=null;try{t=await snapLoad(src,key);}catch(e){}
+  if(!t){openSheet('<h3>🕘 שחזור</h3><p class="warnline">לא הצלחתי לטעון את הגרסה הזו.</p>');return;}
+  const now=readTrip(tid),a=tripStats(t),b=tripStats(now),row=(l,k)=>`<tr><td>${l}</td><td>${b[k]===undefined||!now?'–':b[k]}</td><td><b>${a[k]}</b></td></tr>`;
+  openSheet(`<h3>🕘 לשחזר את הגרסה הזו?</h3>
+    <table class="settab"><tr><th></th><th>עכשיו</th><th>בגרסה</th></tr>${row('ימים','days')}${row('תחנות','events')}${row('לינות','stays')}${row('מסמכים','docs')}${row('הוצאות','expenses')}</table>
+    <p class="locline">${now?'הגרסה הנוכחית נשמרת קודם כנקודת שחזור, כך שאפשר לחזור אליה. ':''}אחרי השחזור – לסנכרן, כדי שהגרסה המשוחזרת תגיע גם למכשיר השני. המסמכים עצמם (הקבצים) לא נמחקים, והם יחזרו להיות זמינים בסנכרון.</p>
+    <div class="btns"><button class="b p" data-act="snapDo" data-src="${src}" data-key="${key}" data-tid="${tid}" type="button">לשחזר</button><button class="b" data-act="snapGone" data-tid="${tid}" type="button">חזרה</button></div>`);
+}
+async function snapRestore(src,key,tid){
+  let t=null;try{t=await snapLoad(src,key);}catch(e){}if(!t)return;
+  if(readTrip(tid))await snapshot(tid,'לפני שחזור');
+  const prev=readTrip(tid)||{};const full=Object.assign({},prev,t);
+  try{localStorage.setItem(tripKey(tid),JSON.stringify(full));}catch(e){toast('לא הצלחתי לשמור');return;}
+  if(!idxEntry(tid)){const g=(idx.gone||[]).find(x=>x.tid===tid); /* deleted but not synced yet: keep its Drive file */
+    idx.trips.push(Object.assign({id:tid,name:(t.meta&&t.meta.name)||'טיול',first:'',last:'',count:0},g?{driveId:g.driveId}:{}));}
+  idx.gone=(idx.gone||[]).filter(g=>g.tid!==tid);
+  saveIndex();activeId=tid;data=null;load();idx.lastOpened=tid;saveIndex();closeSheet();render();
+  toast('הגרסה שוחזרה. עכשיו לסנכרן, כדי שתגיע גם למכשיר השני.');
+}
+/* ===== Sync status on the trip card ===== */
+function unsyncedChanges(){
+  const en=idxEntry(activeId);if(!en||en.noSync||!en.driveId)return false;const b=readBase(activeId);if(!b)return true;
+  try{return JSON.stringify(syncable(data))!==JSON.stringify(b);}catch(e){return false;}
+}
+function agoHe(at){if(!at)return '';const d=at.slice(0,10),t=new Date(at),hm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
+  const td=iso(new Date()),yd=iso(addDays(new Date(),-1));return (d===td?'היום':d===yd?'אתמול':fmtDate(d))+' '+hm;}
+function syncLine(){
+  if(RO)return '';const en=idxEntry(activeId);if(!en)return '';
+  if(en.noSync)return '<div class="syncline">🔄 הטיול הזה לא מסונכרן בין המכשירים</div>';
+  if(!en.driveId)return '<div class="syncline">🔄 הטיול עוד לא סונכרן לדרייב</div>';
+  const un=unsyncedChanges(),old=en.lastSync&&(Date.now()-Date.parse(en.lastSync))>3*86400000;
+  return `<div class="syncline ${un?'warn':''}">🔄 סונכרן במכשיר הזה: ${esc(agoHe(en.lastSync)||'לא ידוע')}${en.remote&&en.remote.at?` · עדכון אחרון בדרייב: ${esc(en.remote.device||'')} ${esc(agoHe(en.remote.at))}`:''}
+    ${un?'<br>⚠ יש כאן שינויים שעוד לא עלו לדרייב – כדאי לסנכרן':old?'<br>עברו יותר מ-3 ימים מהסנכרון האחרון':''}</div>`;
+}
+/* ===== Ready for the field: what this device can open with no internet ===== */
+async function cachedUrl(u){try{const c=await caches.open('trail-runtime-v1');return !!(await c.match(u));}catch(e){return false;}}
+async function offlineCheck(){
+  const docs=[...(data.docs||[]).map(d=>({d,scope:'trip'})),...myDocs().map(d=>({d,scope:'my'}))];
+  const noFile=[],noPages=[];
+  for(const {d} of docs){const orig=await photoGet('doc-'+d.id);if(!orig){noFile.push(d);continue;}
+    if(d.mime==='application/pdf'&&!(d.pages&&await photoGet('docp-'+d.id+'-0')))noPages.push(d);}
+  const ph=data.events.flatMap(e=>(e.photos||[]).map(p=>p.id));let noPh=0;for(const id of ph)if(!(await photoGet(id)))noPh++;
+  const pdfOk=await cachedUrl(PDFJS_URL),pptOk=await cachedUrl(PPTX_URL),rc=ratesCache();
+  const t=wxTrip(),pl=places();const cities=[...tripCities().keys()];const wxMissing=cities.filter(c=>pl[c]&&!t.cl[placeKey(pl[c])]).length;
+  return {docs:docs.length,noFile,noPages,photos:ph.length,noPh,pdfOk,pptOk,rates:rc.at||'',wxMissing,cities:cities.length};
+}
+async function openOffline(){
+  openSheet('<h3>📴 מוכן לשטח</h3><p class="locline">בודקת את המכשיר…</p>');
+  const r=await offlineCheck(),line=(ok,t)=>`<div class="rdy ${ok?'':'red'}" style="${ok?'border-inline-start-color:var(--purple)':''}"><span class="pn">${ok?'✓':'⚠'} ${t}</span></div>`;
+  const all=!r.noFile.length&&!r.noPages.length&&!r.noPh&&r.rates&&!r.wxMissing;
+  openSheet(`<h3>📴 מוכן לשטח – במכשיר הזה</h3>
+    <p class="${all?'recline':'locline'}">${all?'✓ המכשיר הזה מוכן לעבוד בלי אינטרנט.':'הבדיקה היא של המכשיר הזה בלבד – כדאי לבדוק גם בטלפון שייסע איתך.'}</p>
+    ${line(!r.noFile.length,r.noFile.length?`${r.noFile.length} מתוך ${r.docs} מסמכים עוד לא הורדו למכשיר: ${r.noFile.slice(0,4).map(d=>esc(d.name)).join(', ')}${r.noFile.length>4?'…':''} – לסנכרן`:`כל ${r.docs} המסמכים נמצאים במכשיר`)}
+    ${line(!r.noPages.length,r.noPages.length?`${r.noPages.length} מסמכי PDF עוד לא הוכנו לצפייה בלי אינטרנט`:'כל מסמכי ה-PDF מוכנים לצפייה')}
+    ${r.photos?line(!r.noPh,r.noPh?`${r.noPh} מתוך ${r.photos} תמונות עוד לא הורדו – לסנכרן`:`כל ${r.photos} התמונות במכשיר`):''}
+    ${line(r.pdfOk||(!r.noPages.length&&!r.noFile.length),r.pdfOk?'כלי ה-PDF שמור במכשיר':!r.noPages.length&&!r.noFile.length?'כלי ה-PDF לא נחוץ – כל המסמכים כבר מוכנים':'כלי ה-PDF עוד לא שמור במכשיר')}
+    ${line(r.pptOk,r.pptOk?'כלי המצגות שמור במכשיר':'כלי המצגות עוד לא שמור (נחוץ רק למצגת הזיכרונות)')}
+    ${line(!!r.rates,r.rates?`שערי מטבע שמורים מ-${esc(agoHe(r.rates))}`:'אין שערי מטבע שמורים')}
+    ${r.cities?line(!r.wxMissing,r.wxMissing?`ל-${r.wxMissing} אזורים אין עדיין ממוצעי מזג אוויר שמורים`:'ממוצעי מזג האוויר שמורים לכל האזורים'):''}
+    <div class="btns"><button class="b p" data-act="offPrep" type="button">להכין הכל עכשיו</button></div><div class="saved" id="offMsg"></div>
+    <p class="locline">כדאי על Wi-Fi. מסמכים ותמונות שלא נמצאים במכשיר יורדים בסנכרון – אחרי הסנכרון ללחוץ שוב "להכין הכל".<br>
+    בלי אינטרנט לא יעבדו בכל מקרה: מפות גוגל וניווט, סטטוס טיסה, צ׳ק-אין ותחזית מזג אוויר מתעדכנת.</p>`);
+}
+async function offlinePrepare(){
+  const msg=t=>{const m=document.getElementById('offMsg');if(m)m.textContent=t;};
+  if(!navigator.onLine){msg('⚠ אין חיבור לאינטרנט עכשיו.');return;}
+  msg('שומרת את כלי ה-PDF…');try{await loadPdfjs();}catch(e){}
+  try{await fetch(PDFJS_URL);}catch(e){}
+  msg('שומרת את כלי המצגות…');try{await loadPptx();}catch(e){}
+  msg('מכינה מסמכים לצפייה…');
+  const docs=[...(data.docs||[]).map(d=>({d,scope:'trip'})),...myDocs().map(d=>({d,scope:'my'}))];let k=0;
+  for(const {d,scope} of docs){if(d.mime!=='application/pdf')continue;const orig=await photoGet('doc-'+d.id);if(!orig)continue;
+    if(d.pages&&await photoGet('docp-'+d.id+'-0'))continue;k++;msg('מכינה מסמך '+k+'…');try{await prepareDocPages(d,orig);putDoc(scope,d);}catch(e){}}
+  msg('מעדכנת שערים ומזג אוויר…');try{await expRefreshRates(false);}catch(e){}try{await wxRefresh(true);}catch(e){}
+  openOffline();
+}
+/* ===== New stop or flight from a document: read a PDF here, or ask Claude for photos ===== */
+let fdDate='',pendingAttach=null;
+const fdInput=document.createElement('input');fdInput.type='file';fdInput.accept='application/pdf,.pdf';fdInput.hidden=true;document.body.appendChild(fdInput);
+function openFromDoc(ds){
+  openSheet(`<h3>📄 מתוך מסמך או תמונה</h3><div class="m">${esc(dayLabel(ds))}</div>
+    <h4>כרטיס או אישור ב-PDF</h4><p class="locline">האפליקציה קוראת את המסמך, ממלאת את הטופס, ואת בודקת ומתקנת לפני השמירה. המסמך נשמר ומשויך לבד.</p>
+    <div class="btns"><button class="b p" data-act="fdPdf" data-date="${ds}" type="button">לבחור PDF</button></div>
+    <h4>תמונה או צילום מסך – דרך Claude</h4>
+    <p class="locline">1. מעתיקים את ההוראה. 2. בשיחה עם Claude מצרפים את התמונה ומדביקים את ההוראה. 3. מעתיקים את התשובה ומדביקים כאן.</p>
+    <div class="btns"><button class="b" data-act="fdCopy" type="button">להעתיק את ההוראה</button></div>
+    <textarea id="fdText" rows="5" dir="ltr" placeholder="להדביק כאן את התשובה של Claude"></textarea>
+    <div class="btns"><button class="b p" data-act="fdPaste" data-date="${ds}" type="button">למלא את הטופס</button></div>
+    <div class="saved" id="fdMsg"></div>`);fdDate=ds;
+}
+const FD_PROMPT=`Read the attached booking, ticket or screenshot and answer with ONE JSON object only, no other text.
+For a flight: {"kind":"flight","date":"YYYY-MM-DD","time":"HH:MM","arrTime":"HH:MM","arrPlusDays":"0","fromCode":"XXX","fromName":"","toCode":"XXX","toName":"","airline":"","flightNo":"","terminal":"","booking":"","checkinCode":"","seat":"","baggage":""}
+For anything else (activity, tour, transfer, restaurant): {"kind":"stop","date":"YYYY-MM-DD","time":"HH:MM","title":"short name in Hebrew","local":"name in the local language","address":"full address","phone":"","email":"","details":"in Hebrew: booking reference, price, what is included, meeting point, what to bring","cancelPolicy":""}
+Times are local 24-hour. Leave a field empty "" if it is not written in the document – do not guess.`;
+function fdCopyPrompt(btn){try{navigator.clipboard.writeText(FD_PROMPT).then(()=>{toast('ההוראה הועתקה');},()=>fdShowPrompt());}catch(e){fdShowPrompt();}}
+function fdShowPrompt(){const ta=document.getElementById('fdText');if(ta){ta.value=FD_PROMPT;ta.select();}const m=document.getElementById('fdMsg');if(m)m.textContent='ההוראה מסומנת בתיבה – להעתיק אותה ידנית, ואחר כך למחוק ולהדביק את התשובה.';}
+function fdPasteGo(){
+  const ta=document.getElementById('fdText'),msg=t=>{const m=document.getElementById('fdMsg');if(m)m.textContent=t;};
+  const txt=S(ta&&ta.value);const a=txt.indexOf('{'),b=txt.lastIndexOf('}');
+  let o=null;try{o=JSON.parse(txt.slice(a,b+1));}catch(e){}
+  if(!o||typeof o!=='object'){msg('⚠ לא מצאתי בתשובה את הנתונים. צריך להדביק את כל התשובה של Claude.');return;}
+  pendingAttach=null;fdFill(o.kind==='flight'?'flight':'stop',o);
+}
+fdInput.addEventListener('change',async()=>{
+  const f=fdInput.files[0];fdInput.value='';if(!f)return;const msg=t=>{const m=document.getElementById('fdMsg');if(m)m.textContent=t;};
+  msg('קוראת את המסמך…');let orig='',text='';
+  try{orig=await readAsDataUrl(f);text=await pdfText(orig);}catch(e){msg('⚠ לא הצלחתי לקרוא את ה-PDF. בפעם הראשונה צריך אינטרנט.');return;}
+  if(!S(text).trim()){msg('⚠ אין במסמך טקסט שאפשר לקרוא (כנראה סריקה). אפשר דרך Claude, בחלק התחתון.');return;}
+  const r=parseBookingText(text);pendingAttach={orig,name:f.name.replace(/\.[^.]+$/,'').slice(0,60)};
+  fdFill(r.kind,r.o,r.found);
+});
+const AIRLINE_NAMES=[['Emirates','EK'],['flydubai','FZ'],['Garuda Indonesia','GA'],['Super Air Jet','IU'],['El Al','LY'],['Israir','6H'],['Arkia','IZ'],['Turkish Airlines','TK'],['Qatar Airways','QR'],['Etihad','EY'],['Lufthansa','LH'],['Ryanair','FR'],['easyJet','U2'],['Wizz Air','W6'],['AirAsia','AK'],['Batik Air','ID'],['Lion Air','JT'],['Citilink','QG'],['Singapore Airlines','SQ'],['Thai Airways','TG'],['Ethiopian','ET']];
+const MONTHS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12,ינואר:1,פברואר:2,מרץ:3,אפריל:4,מאי:5,יוני:6,יולי:7,אוגוסט:8,ספטמבר:9,אוקטובר:10,נובמבר:11,דצמבר:12};
+function findDates(t){
+  const out=[];let m;const y2=y=>{y=+y;return y<100?2000+y:y;};const p2=n=>String(n).padStart(2,'0');
+  const re1=/\b(\d{1,2})[\s-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,-]*(\d{4}|\d{2})\b/gi;while((m=re1.exec(t)))out.push({at:m.index,v:y2(m[3])+'-'+p2(MONTHS[m[2].toLowerCase().slice(0,3)])+'-'+p2(m[1])});
+  const re2=/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/gi;while((m=re2.exec(t)))out.push({at:m.index,v:m[3]+'-'+p2(MONTHS[m[1].toLowerCase().slice(0,3)])+'-'+p2(m[2])});
+  const re3=/\b(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})\b/g;while((m=re3.exec(t))){const d=+m[1],mo=+m[2];if(d<=31&&mo<=12)out.push({at:m.index,v:y2(m[3])+'-'+p2(mo)+'-'+p2(d)});}
+  const re4=/\b(\d{4})-(\d{2})-(\d{2})\b/g;while((m=re4.exec(t)))out.push({at:m.index,v:m[0]});
+  const HM='(ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)';
+  const re5=new RegExp('(\\d{1,2})\\s*ב?'+HM+'\\s*,?\\s*(\\d{4})','g');while((m=re5.exec(t)))out.push({at:m.index,v:m[3]+'-'+p2(MONTHS[m[2]])+'-'+p2(m[1])});
+  const re6=new RegExp('(\\d{4})\\s*,?\\s*ב?'+HM+'\\s*,?\\s*(\\d{1,2})(?!\\d)','g');while((m=re6.exec(t)))out.push({at:m.index,v:m[1]+'-'+p2(MONTHS[m[2]])+'-'+p2(m[3])});
+  return out.sort((a,b)=>a.at-b.at);
+}
+const CITY_IATA=[[/sorong/i,'SOQ'],[/jakarta|soekarno/i,'CGK'],[/denpasar|ngurah rai|bali airport/i,'DPS'],[/yogyakarta|jogjakarta/i,'YIA'],[/dubai/i,'DXB'],[/tel aviv|ben gurion/i,'TLV'],[/eilat|ramon/i,'ETM'],[/istanbul/i,'IST'],[/doha/i,'DOH'],[/singapore/i,'SIN'],[/bangkok/i,'BKK'],[/rome|fiumicino/i,'FCO'],[/athens/i,'ATH']];
+function pickDate(dates){const r=rangeOf(data.days),t0=iso(new Date());
+  return (dates.find(d=>r.first&&d.v>=r.first&&d.v<=r.last)||dates.find(d=>d.v>=t0)||dates[0]||null);}
+function timeAfter(t,at,times){const m=[...t.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)].filter(x=>x.index>=at).map(x=>String(x[1]).padStart(2,'0')+':'+x[2]);return m.length?m:times;}
+function parseBookingText(text){
+  const t=S(text).replace(/\s+/g,' ');const found=[];
+  const codes=[];let m;const reC=/\(([A-Z]{3})\)/g;while((m=reC.exec(t)))if(AIRPORT_TZ[m[1]]||/[A-Z]{3}/.test(m[1]))codes.push({at:m.index,c:m[1]});
+  const reC2=/\b([A-Z]{3})\s*(?:-|–|→|to)\s*([A-Z]{3})\b/;const c2=t.match(reC2);
+  const fn=t.match(/\b(?:flight\s*(?:no\.?|number)?:?\s*)?([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?-?\s?(\d{2,4})\b(?=[^\d])/);
+  const times=[...t.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)].map(x=>String(x[1]).padStart(2,'0')+':'+x[2]);
+  const pnr=t.match(/(?:PNR|Booking Code|RESERVATION CODE|Booking reference|Booking (?:number|ID)|Confirmation(?: number| code)?|קוד הזמנה|מספר הזמנה)[^A-Z0-9]{0,40}([A-Z0-9]{5,12})\b/i)||t.match(/\b(\d{6,12})\s*:?\s*(?:קוד הזמנה|מספר הזמנה)/);
+  const airCode=t.match(/Airline (?:Reservation|Booking) Code(?: \(PNR\))?[^A-Z0-9]{0,20}([A-Z0-9]{6})\b/i);
+  const dates=findDates(t),dpick=pickDate(dates);
+  /* the segment of the chosen travel date: from it to the next date that is not the same day */
+  const from0=dpick?dpick.at:0,nextD=dates.find(d=>d.at>from0+12&&(!dpick||d.v!==dpick.v)),win=t.slice(from0,nextD?nextD.at:t.length);
+  const cities=[];for(const [re,c] of CITY_IATA){const mm=win.match(re);if(mm)cities.push({at:mm.index,c});}cities.sort((a,b)=>a.at-b.at);
+  const isFlightDoc=(codes.length>=2||c2||cities.length>=2)&&fn&&/flight|airline|boarding|e-?ticket|terminal|departure|טיסה/i.test(t);
+  if(isFlightDoc){
+    const known=codes.filter(x=>AIRPORT_TZ[x.c]);let cc=(known.length>=2?known:codes).map(x=>x.c);if(cc.length<2)cc=cities.map(x=>x.c);
+    const from=c2?c2[1]:cc[0],to=c2?c2[2]:cc[1];
+    const al=AIRLINE_NAMES.find(([n,c])=>new RegExp(n,'i').test(t))||AIRLINE_NAMES.find(([n,c])=>c===fn[1]);
+    const tw=[...win.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)].map(x=>String(x[1]).padStart(2,'0')+':'+x[2]);
+    const tt=tw.length>=2?tw:(dpick?timeAfter(t,dpick.at,times):times);
+    const o={date:dpick?dpick.v:'',time:tt[0]||'',arrTime:tt[1]||'',fromCode:from||'',toCode:to||'',flightNo:fn[1]+(fn[1]==='GA'||fn[1]==='IU'?'-':'')+fn[2],airline:al?al[0]:'',
+      booking:pnr?pnr[1]:'',checkinCode:airCode?airCode[1]:(pnr?pnr[1]:''),terminal:((t.match(/terminal\s*([0-9A-Z]{1,2})\b/i)||[])[1])||'',seat:((t.match(/Seat(?: Number)?:?\s*(\d{1,2}[A-K])\b/i)||[])[1])||''};
+    const bag=t.match(/Baggage Allowance\s*(\d{1,2})\s?K/i)||t.match(/(\d{1,2})\s?(?:kg|KG)\b\s*(?:checked\s*)?baggage/i)||t.match(/(\d{1,2})\s?(?:kg|KG|K)\b/);if(bag)o.baggage=bag[1]+' ק״ג';
+    const nFl=new Set([...t.matchAll(/\b(?:EK|FZ|GA|IU|QR|TK|LY|SQ|EY)\s?-?\s?\d{2,4}\b/g)].map(x=>x[0].replace(/[\s-]/g,''))).size;if(nFl>1)found.push('multi');
+    Object.keys(o).forEach(k=>{if(o[k])found.push(k);});
+    return {kind:'flight',o,found};
+  }
+  const phone=t.match(/\+\d[\d\s-]{7,16}\d/),email=t.match(/[\w.+-]+@[\w-]+\.[\w.]+/);
+  const addr=t.match(/\b(?:Jl\.|Jalan|Street|St\.|Road|Rd\.|רחוב)\s[^,]{2,60}(?:,[^,]{2,40}){0,3}/i);
+  const price=findAmounts(t)[0];
+  const tt=dpick?timeAfter(t,dpick.at,times):times;
+  const o={date:dpick?dpick.v:'',time:tt[0]||'',title:'',address:addr?addr[0].trim():'',phone:phone?phone[0].trim():'',email:email?email[0]:'',
+    details:[pnr?'אישור / הזמנה: '+pnr[1]:'',price?'סכום: '+fmtAmt(price.amount,price.cur):''].filter(Boolean).join(' · ')};
+  Object.keys(o).forEach(k=>{if(o[k])found.push(k);});
+  return {kind:'stop',o,found};
+}
+function setField(id,v){const el=document.getElementById(id);if(!el||v===undefined||v===null||v==='')return;el.value=v;
+  const tx=document.getElementById(id+'_dmy')||document.getElementById(id+'_hm');if(tx){tx.value=el.type==='date'?isoToDmy(v):S(v).slice(0,5);}
+  el.dispatchEvent(new Event('input',{bubbles:true}));}
+function fdFill(kind,o,found){
+  const ds=/^\d{4}-\d{2}-\d{2}$/.test(S(o.date))?o.date:fdDate;
+  if(kind==='flight'){openFlightEdit(null,ds);
+    ['fromCode','fromName','toCode','toName','airline','terminal','booking','seat'].forEach(k=>setField('fl_'+k,o[k]));setField('fl_bag',o.baggage);setField('fl_ci',o.checkinCode);
+    setField('fl_no',o.flightNo);setField('fl_date',ds);setField('fl_time',o.time);setField('fl_arr',o.arrTime);if(o.arrPlusDays)setField('fl_plus',o.arrPlusDays);
+  }else{openEdit(null,ds);
+    ['title','local','address','phone','email','details'].forEach(k=>setField('f_'+k,o[k]));setField('f_date',ds);setField('f_time',o.time);
+    if(o.cancelPolicy)setField('f_cancelPolicy',o.cancelPolicy);
+    if(!o.title&&pendingAttach)setField('f_title',pendingAttach.name);}
+  const h=panel.querySelector('h3');if(h){const n=document.createElement('p');n.className='recline';
+    n.textContent=found?(found.length?(found.includes('multi')?'במסמך יש כמה טיסות – מולאה הראשונה. ':'')+'מולא מתוך המסמך – לבדוק כל שדה לפני השמירה. '+(pendingAttach?'המסמך יישמר ויצורף לבד.':''):'לא זוהו פרטים במסמך – למלא ידנית. '+(pendingAttach?'המסמך עדיין יישמר ויצורף.':'')):'מולא מהתשובה של Claude – לבדוק כל שדה לפני השמירה.';h.after(n);}
+}
+async function attachPendingTo(t,id){
+  const p=pendingAttach;pendingAttach=null;if(!p)return;
+  try{const d={id:'d'+uid(),name:p.name,mime:'application/pdf',pages:0,total:0,links:[{t,id}],localOnly:false,expiry:'',updated:stamp()};
+    await photoPut('doc-'+d.id,p.orig);try{await prepareDocPages(d,p.orig);}catch(e){}putDoc('trip',d);toast('המסמך נשמר וצורף');render(true);}catch(e){}
+}
 function flightStatusBtns(e){
   if(!isFlight(e))return '';const no=S(e.opFlightNo||e.flightNo).replace(/\s+/g,'').toUpperCase();if(!no)return '';
   return `<a class="b" href="https://www.google.com/search?q=${encodeURIComponent(no+' flight status')}" target="_blank" rel="noopener">✈ סטטוס טיסה</a><a class="b" href="https://www.flightaware.com/live/flight/${encodeURIComponent(no)}" target="_blank" rel="noopener">FlightAware</a>`;
@@ -3762,6 +4116,19 @@ document.addEventListener('click',x=>{
   else if(a==='homeTravel')openHome(t.dataset.which);
   else if(a==='docs')openDocs();
   else if(a==='calOpen')openCal();
+  else if(a==='mapPick')mapPick(id);
+  else if(a==='kmlOut')exportKml();
+  else if(a==='snapOpen')openSnaps(activeId);
+  else if(a==='snapDrive')authThen(snapListDrive);
+  else if(a==='snapGone')openSnaps(t.dataset.tid);
+  else if(a==='snapPick')snapPreview(t.dataset.src,t.dataset.key,t.dataset.tid);
+  else if(a==='snapDo')snapRestore(t.dataset.src,t.dataset.key,t.dataset.tid);
+  else if(a==='readyOpen')openReady(t.dataset.all==='1');
+  else if(a==='offOpen')openOffline();
+  else if(a==='offPrep')offlinePrepare();
+  else if(a==='readyGo')readyGo(t.dataset.k);
+  else if(a==='readyOk'){const m=data.meta;m.readyOk=[...new Set((m.readyOk||[]).concat(t.dataset.k))];save();openReady(false);render(true);}
+  else if(a==='readyUndo'){data.meta.readyOk=(data.meta.readyOk||[]).filter(x=>x!==t.dataset.k);save();openReady(true);render(true);}
   else if(a==='undoGone'){const g=(idx.gone||[])[+t.dataset.i];if(g){idx.gone.splice(+t.dataset.i,1);saveIndex();toast('המחיקה בוטלה. בסנכרון הבא "'+(g.name||'הטיול')+'" יחזור מהדרייב.');openTrips();}}
   else if(a==='impNew'){const q=pendingImport;pendingImport=null;if(q){closeSheet();importTripObject(q.p,t=>toast(t)).catch(()=>toast(importErr));}}
   else if(a==='impUpdate'){const q=pendingImport;pendingImport=null;if(q){const x=q.m[+t.dataset.i];if(x){if(x.en.id!==activeId)switchTrip(x.en.id);updateFromFile({text:async()=>q.txt});}}}
@@ -3875,6 +4242,10 @@ document.addEventListener('click',x=>{
   else if(a==='close')closeSheet();
   else if(a==='edit')openEdit(id);
   else if(a==='add')openAddChooser(ds);
+  else if(a==='fromDoc')openFromDoc(ds);
+  else if(a==='fdPdf'){fdDate=ds;fdInput.click();}
+  else if(a==='fdCopy')fdCopyPrompt(t);
+  else if(a==='fdPaste')fdPasteGo();
   else if(a==='sync')startSync();
   else if(a==='syncOff')syncOff();
   else if(a==='trips')openTrips();
