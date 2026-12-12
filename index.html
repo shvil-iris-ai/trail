@@ -779,7 +779,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 50</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 51</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -3095,7 +3095,7 @@ function calPlan(){
       location:e.fromName||e.fromCode||'',label:`${dayLabel(e.date)} · ${e.title} · ${note}`});
   }
   for(const e of liveFlights()){
-    if(e.checkedIn||isConnection(e))continue;const o=checkinOpenAt(e);if(!o||o.ms<Date.now())continue;
+    if(e.checkedIn||chainStart(e).id!==e.id)continue;const o=checkinOpenAt(e);if(!o||o.ms<Date.now())continue;
     items.push({uid:'checkin-'+e.id,start:o.ms,end:o.ms+900000,alarm:0,summary:`🎫 נפתח צ׳ק-אין: ${e.title}${e.flightNo?' · '+e.flightNo:''}`,
       desc:[e.checkinCode?'קוד צ׳ק-אין: '+e.checkinCode:'',S(e.checkinUrl)||checkinDefaults(e).url].filter(Boolean).join('\n'),label:`צ׳ק-אין נפתח · ${e.title} · ${fmtLocalAt(o.ms,tzOf(e.fromCode))}`});
   }
@@ -3704,6 +3704,19 @@ function checkinDefaults(e){
   for(const k of keys){const a=CHECKIN_AIRLINES.find(x=>x.re.test(k.trim()));if(a)return a;}
   return {h:0,url:''};
 }
+/* A connecting flight is checked in together with the first flight of its chain */
+function bookKey(e){return S(e.checkinCode).trim().toUpperCase()||S(e.booking).trim().split(/[\s·]/)[0].toUpperCase();}
+function chainStart(e){const fl=liveFlights();let i=fl.findIndex(x=>x.id===e.id),g=0;
+  while(i>0&&isConnection(fl[i])&&bookKey(fl[i])&&bookKey(fl[i])===bookKey(fl[i-1])&&g++<6)i--; /* only within the same booking */
+  return fl[i]||e;}
+function isFz(e){return /flydubai/i.test(S(e.airline)+' '+S(e.details).slice(0,80))||/^FZ/i.test(S(e.opFlightNo));}
+function checkinVia(e){
+  const first=chainStart(e),d=checkinDefaults(first),url=S(first.checkinUrl)||d.url;
+  if(first.id===e.id)return {first,url,note:''};
+  let note=`הצ׳ק-אין לטיסה הזו נעשה יחד עם ${first.flightNo||stopTitle(first)} (הטיסה הראשונה ברצף).`;
+  if(isFz(first)&&!isFz(e))note+=' הטיסה הראשונה מופעלת ע״י flydubai – ייתכן שאת כרטיס העלייה לטיסה הזו תקבלי בדלפק ההעברות של אמירייטס בדובאי.';
+  return {first,url,note};
+}
 function checkinOpenAt(e){const h=+(e.checkinOpenH||checkinDefaults(e).h);if(!h)return null;
   const dep=wallToUTC(e.date,e.time,tzOf(e.fromCode));return {h,ms:dep-h*3600000};}
 function fmtLocalAt(ms,tz){const p={};new Intl.DateTimeFormat('en-GB',{timeZone:tz||HOME_TZ,day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(x=>p[x.type]=x.value);
@@ -3712,16 +3725,19 @@ function boardingDocs(e){return (data.docs||[]).filter(d=>(d.links||[]).some(l=>
 function checkinLine(e){
   if(!isFlight(e)||e.status==='cancelled')return '';
   if(e.checkedIn)return `<br>🎫 <b>צ׳ק-אין בוצע</b>${boardingDocs(e).length?' · 📎 כרטיס עלייה':''}`;
+  if(chainStart(e).id!==e.id)return `<br>🎫 צ׳ק-אין יחד עם ${esc(chainStart(e).flightNo||'הטיסה הקודמת')}`;
   const o=checkinOpenAt(e);if(!o)return e.checkinCode?`<br>🎫 קוד צ׳ק-אין: <span dir="ltr">${esc(e.checkinCode)}</span>`:'';
   const tz=tzOf(e.fromCode)||HOME_TZ,open=Date.now()>=o.ms;
   return `<br>🎫 צ׳ק-אין ${open?'<b>פתוח עכשיו</b>':'נפתח '+fmtLocalAt(o.ms,tz)}${e.checkinCode?` · קוד <span dir="ltr">${esc(e.checkinCode)}</span>`:''}`;
 }
 function checkinBlock(e){
-  const d=checkinDefaults(e),url=S(e.checkinUrl)||d.url,o=checkinOpenAt(e),tz=tzOf(e.fromCode)||HOME_TZ,bd=boardingDocs(e);
+  const via=checkinVia(e),url=via.first.id===e.id?(S(e.checkinUrl)||checkinDefaults(e).url):via.url,o=checkinOpenAt(via.first),tz=tzOf(via.first.fromCode)||HOME_TZ,bd=boardingDocs(e);
+  const site=u=>/flydubai/.test(u)?'flydubai':/emirates/.test(u)?'אמירייטס':/garuda/.test(u)?'גארודה':/bookcabin/.test(u)?'BookCabin':'החברה';
   return `<div class="ciblock"><h4>🎫 צ׳ק-אין</h4>
     ${e.checkinCode?`<p>קוד צ׳ק-אין: <b dir="ltr">${esc(e.checkinCode)}</b> <button class="b" data-act="ciCopy" data-id="${e.id}" type="button">העתקה</button></p>`:`<p class="locline">אין קוד צ׳ק-אין. אם הוא שונה מקוד ההזמנה – להוסיף בעריכת הטיסה.</p>`}
-    ${o?`<p>נפתח: ${fmtLocalAt(o.ms,tz)} (${o.h} שעות לפני ההמראה, שעון ${esc(e.fromCode||'')})${isConnection(e)?' · טיסת המשך – בדרך כלל הצ׳ק-אין נעשה יחד עם הטיסה הראשונה בהזמנה':''}</p>`:''}
-    <div class="btns">${url&&!RO?`<a class="b" href="${esc(url)}" target="_blank" rel="noopener">לדף הצ׳ק-אין</a>`:''}
+    ${via.note?`<p class="locline">${esc(via.note)}</p>`:''}
+    ${o?`<p>נפתח: ${fmtLocalAt(o.ms,tz)} (${o.h} שעות לפני ההמראה של ${esc(via.first.flightNo||'')}, שעון ${esc(via.first.fromCode||'')})</p>`:''}
+    <div class="btns">${url&&!RO?`<a class="b" href="${esc(url)}" target="_blank" rel="noopener">צ׳ק-אין באתר ${site(url)}</a>`:''}
       ${RO?'':`<button class="b ${e.checkedIn?'on':''}" data-act="ciDone" data-id="${e.id}" type="button">${e.checkedIn?'✓ צ׳ק-אין בוצע':'בוצע צ׳ק-אין?'}</button>
       <button class="b" data-act="ciBoard" data-id="${e.id}" type="button">📎 ${bd.length?'עוד כרטיס עלייה':'צירוף כרטיס עלייה'}</button>`}</div>
     ${bd.map(x=>`<button class="tripitem" data-act="openDoc" data-scope="trip" data-doc="${x.id}" type="button"><span class="t">📄 ${esc(x.name)}</span></button>`).join('')}</div>`;
