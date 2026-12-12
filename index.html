@@ -779,7 +779,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 51</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 52</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -1576,7 +1576,7 @@ class SyncErr extends Error{constructor(kind,status,detail){super(kind);this.kin
 async function gd(path,opt){
   opt=opt||{};let r;
   try{r=await fetch((opt.upload?'https://www.googleapis.com/upload/drive/v3/':'https://www.googleapis.com/drive/v3/')+path,
-    {method:opt.method||'GET',headers:Object.assign({Authorization:'Bearer '+gTok},opt.headers||{}),body:opt.body});}
+    {method:opt.method||'GET',cache:'no-store' /* never a saved copy: the other device may have just changed the file */,headers:Object.assign({Authorization:'Bearer '+gTok},opt.headers||{}),body:opt.body});}
   catch(e){throw new SyncErr('net');}
   if(r.status===401){gTok=null;throw new SyncErr('auth',401);}
   if(!r.ok){let t='';try{t=await r.text();}catch(e){}throw new SyncErr('http',r.status,t);}
