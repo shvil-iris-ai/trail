@@ -779,7 +779,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 49</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 50</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -2395,7 +2395,9 @@ function linkName(l){
   const e=ev(l.id);return e?stopTitle(e)+' · '+dayLabel(e.date):'';
 }
 function docsFor(t,id){return (data.docs||[]).filter(d=>(d.links||[]).some(l=>l.t===t&&l.id===id));}
-function docBtn(t,id){const n=docsFor(t,id).length;return (!RO&&n)?`<button class="b" data-act="itemDocs" data-t="${t}" data-id="${id}" type="button">📎 ${n===1?'מסמך':n+' מסמכים'}</button>`:'';}
+function docBtn(t,id){if(RO)return '';const n=docsFor(t,id).length;
+  return n?`<button class="b" data-act="itemDocs" data-t="${t}" data-id="${id}" type="button">📎 ${n===1?'מסמך':n+' מסמכים'}</button>`
+    :`<button class="b" data-act="attachDoc" data-t="${t}" data-id="${id}" type="button">📎 צירוף מסמך</button>`;}
 /* Expiry warnings for the open trip */
 function addMonths(dt,m){const d=new Date(dt+'T12:00:00');const day=d.getDate();d.setMonth(d.getMonth()+m);if(d.getDate()!==day)d.setDate(0);return iso(d);}
 function docWarnings(){
@@ -2455,7 +2457,7 @@ docInput.addEventListener('change',async()=>{
       let text='',note='';
       try{text=await prepareDocPages(d,orig);}catch(e){note='צריך אינטרנט פעם אחת כדי להכין את התצוגה – זה יקרה כשתפתחי אותו עם אינטרנט.';}
       if(docScope==='trip'){d.links=autoLinks(text);}
-      if(docPreset){d.name=docPreset.name+(files.length>1?' ('+k+')':'');(docPreset.links||[]).forEach(l=>{if(!d.links.some(x=>x.t===l.t&&x.id===l.id))d.links.push(l);});}
+      if(docPreset){if(!docPreset.keepName)d.name=docPreset.name+(files.length>1?' ('+k+')':'');(docPreset.links||[]).forEach(l=>{if(!d.links.some(x=>x.t===l.t&&x.id===l.id))d.links.push(l);});}
       putDoc(docScope,d);
       added.push({d,note});
     }catch(e){added.push({name:f.name,err:'לא הצלחתי לשמור את הקובץ'});}
@@ -2494,22 +2496,26 @@ async function docOriginal(scope,id){
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},60000);
 }
 function itemDocs(t,id){
-  const list=docsFor(t,id);if(list.length===1){openDoc('trip',list[0].id);return;}
-  openSheet(`<h3>📎 מסמכים</h3><div class="doclist">${list.map(d=>docRow('trip',d)).join('')}</div>`);
+  const list=docsFor(t,id);
+  openSheet(`<h3>📎 מסמכים</h3><div class="m">${esc(linkName({t,id}))}</div><div class="doclist">${list.map(d=>docRow('trip',d)).join('')}</div>
+    <div class="btns"><button class="b g" data-act="attachDoc" data-t="${t}" data-id="${id}" type="button">+ צירוף מסמך נוסף</button></div>`);
 }
+/* Attach a file straight to a stop, flight or stay – it keeps its own file name */
+function attachDoc(t,id){docScope='trip';docPreset={links:[{t,id}],keepName:true};docInput.click();}
 function editDoc(scope,id){
   const d=findDoc(scope,id);if(!d)return;closeDoc();
   const linked=new Set((d.links||[]).map(l=>l.t+':'+l.id));
   const opts=scope==='trip'?[...data.events.filter(isFlight).map(e=>({k:'event:'+e.id,n:'✈ '+stopTitle(e)+' · '+dayLabel(e.date)})),
     ...data.stays.map(s=>({k:'stay:'+s.id,n:'🛏 '+s.name})),{k:'info:insurance',n:'🆘 ביטוח נסיעות (מידע חשוב)'},
-    ...data.events.filter(e=>!isFlight(e)).map(e=>({k:'event:'+e.id,n:e.title+' · '+dayLabel(e.date)}))]:[];
+    ...data.events.filter(e=>!isFlight(e)&&e.status!=='cancelled').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(e=>({k:'event:'+e.id,n:e.title+' · '+dayLabel(e.date)}))]:[];
   const first=opts.filter(o=>!o.k.startsWith('event:')||o.n.startsWith('✈')),rest=opts.filter(o=>!first.includes(o));
   const box=o=>`<label class="f chk"><input type="checkbox" name="lk" value="${o.k}" ${linked.has(o.k)?'checked':''}> ${esc(o.n)}</label>`;
   openSheet(`<h3>עריכת מסמך</h3><form id="docForm">
     <label class="f">שם<input name="name" value="${esc(d.name)}" required></label>
     ${scope==='my'?`<label class="f">בתוקף עד (לא חובה)<input type="date" name="expiry" value="${esc(d.expiry||'')}"></label>`:''}
     ${scope==='trip'?`<h4>שיוך לטיסה, לינה או תחנה</h4><p class="locline">מסמך משויך מופיע גם בכרטיס עם 📎.</p>${first.map(box).join('')}
-      ${rest.length?`<details><summary class="locline">תחנות</summary>${rest.map(box).join('')}</details>`:''}`:''}
+      ${rest.length?`<details ${rest.some(o=>linked.has(o.k))||!first.some(o=>linked.has(o.k))?'open':''}><summary class="locline">פעילויות ותחנות (${rest.length})</summary>${rest.map(box).join('')}</details>`:''}`:''}
+    ${scope==='my'?'<p class="locline">מסמך ב"המסמכים שלי" שייך לכל הטיולים ולא משויך לתחנה. כדי לשייך אותו לפעילות, טיסה או לינה – להעביר אותו למסמכי הטיול (הכפתור למטה).</p>':''}
     <label class="f chk"><input type="checkbox" name="localOnly" ${d.localOnly?'checked':''}> רק במכשיר הזה (לא עולה לדרייב)</label>
     <div class="btns" style="margin-top:1rem"><button class="b p" type="submit">שמירה</button>
     <button class="b r" type="button" data-act="delDoc" data-scope="${scope}" data-doc="${d.id}">מחיקה</button></div>
@@ -3807,6 +3813,7 @@ document.addEventListener('click',x=>{
   else if(a==='moveDoc')moveDoc(t.dataset.scope,t.dataset.doc);
   else if(a==='docOriginal')docOriginal(t.dataset.scope,t.dataset.doc);
   else if(a==='itemDocs')itemDocs(t.dataset.t,t.dataset.id);
+  else if(a==='attachDoc')attachDoc(t.dataset.t,t.dataset.id);
   else if(a==='saveHome')saveHomeAddr();
   else if(a==='pasteContact')pasteContact();
   else if(a==='fillContact')fillContact(t);
