@@ -779,7 +779,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 48</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 49</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -1083,7 +1083,10 @@ function openTrips(){
   const item=x=>`<button class="tripitem ${x.id===activeId?'on':''}" data-act="openTrip" data-tid="${x.id}" type="button">
     <span class="t">${esc(x.name)}${x.viewOf?' · לצפייה':''}${x.id===activeId?' · פתוח עכשיו':''}</span><span class="m">${esc(fmtRange(x.first,x.last))}${x.count?' · '+x.count+' ימים':''}</span></button>`;
   const sec=(k,l)=>groups[k].length?`<h4>${l}</h4><div class="triplist">${groups[k].map(item).join('')}</div>`:'';
+  const gone=(idx.gone||[]);
   openSheet(`<h3>הטיולים שלי</h3>${sec('now','עכשיו')}${sec('soon','בקרוב')}${sec('past','היו')}
+    ${gone.length&&!RO?`<h4>נמחקו במכשיר הזה – עוד לא סונכרנו</h4><p class="locline">בסנכרון הבא הם יעברו לפח של הדרייב. אם מחקת בטעות – לבטל כאן לפני הסנכרון, והטיול יחזור מהדרייב בסנכרון.</p>
+      ${gone.map((g,i)=>`<div class="cmp"><div class="k">🗑 ${esc(g.name||'טיול')}</div><div class="btns"><button class="b g" data-act="undoGone" data-i="${i}" type="button">↩ לבטל את המחיקה</button></div></div>`).join('')}`:''}
     <div class="btns" style="margin-top:1rem"><button class="b g" data-act="newTrip" type="button">+ טיול חדש</button>
     <button class="b" data-act="importTrip" type="button">טעינת טיול מקובץ</button>
     <button class="b" data-act="pasteTrip" type="button">הדבקת טיול כטקסט</button></div>
@@ -3737,6 +3740,7 @@ document.addEventListener('click',x=>{
   else if(a==='homeTravel')openHome(t.dataset.which);
   else if(a==='docs')openDocs();
   else if(a==='calOpen')openCal();
+  else if(a==='undoGone'){const g=(idx.gone||[])[+t.dataset.i];if(g){idx.gone.splice(+t.dataset.i,1);saveIndex();toast('המחיקה בוטלה. בסנכרון הבא "'+(g.name||'הטיול')+'" יחזור מהדרייב.');openTrips();}}
   else if(a==='impNew'){const q=pendingImport;pendingImport=null;if(q){closeSheet();importTripObject(q.p,t=>toast(t)).catch(()=>toast(importErr));}}
   else if(a==='impUpdate'){const q=pendingImport;pendingImport=null;if(q){const x=q.m[+t.dataset.i];if(x){if(x.en.id!==activeId)switchTrip(x.en.id);updateFromFile({text:async()=>q.txt});}}}
   else if(a==='ciDone'){const e=ev(id);if(e){e.checkedIn=!e.checkedIn;e.updated=stamp();save();openDetails(id);render(true);}}
