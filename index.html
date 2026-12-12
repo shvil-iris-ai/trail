@@ -779,7 +779,7 @@ function render(keepScroll){
     html+='</div></section>';
   });
   html+=`<div class="testline">${storageOK?'שמירה במכשיר פעילה ✓'+(lastSaved?' · נשמר '+lastSaved:''):'⚠ השמירה במכשיר לא זמינה בדפדפן הזה'} · ${esc(browserName())} · ${deviceHe()}
-    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 47</div>`;
+    <br>נבנתה על ידי איריס, בעזרת Claude · גרסה 48</div>`;
   document.getElementById('main').innerHTML=html;
   hydratePhotos(document.getElementById('main'));
   if(keepScroll)window.scrollTo(0,y);
@@ -1210,8 +1210,32 @@ const importErr='⚠ לא הצלחתי לקרוא את הטיול. צריך קו
 importInput.addEventListener('change',async()=>{
   const file=importInput.files[0];importInput.value='';if(!file)return;
   const msg=t=>{const m=document.getElementById('importMsg');if(m)m.textContent=t;};msg('טוענת…');
-  try{await importTripObject(parseTripText(await file.text()),msg);}catch(err){msg(importErr);}
+  let txt='',p=null;try{txt=await file.text();p=parseTripText(txt);}catch(err){msg(importErr);return;}
+  guardedImport(p,txt,msg);
 });
+/* Loading a trip file when the same trip is already here: ask whether to update it or make a new trip */
+function sameTrips(p){
+  const evIds=new Set(),stIds=new Set();(p.days||[]).forEach(d=>(d.events||[]).forEach(e=>e&&e.id&&evIds.add(e.id)));(p.stays||[]).forEach(s=>s&&s.id&&stIds.add(s.id));
+  const nm=S(p.trip&&p.trip.name).trim(),total=evIds.size+stIds.size,out=[];
+  for(const en of (idx&&idx.trips)||[]){const t=readTrip(en.id);if(!t)continue;
+    const known=(t.events||[]).filter(e=>evIds.has(e.id)).length+(t.stays||[]).filter(s=>stIds.has(s.id)).length;
+    const missing=(t.events||[]).filter(e=>!evIds.has(e.id)).length+(t.stays||[]).filter(x=>!stIds.has(x.id)).length;
+    if((nm&&S(en.name).trim()===nm)||known)out.push({en,known,total,partial:known>0&&missing>=3});} /* items the file lacks would be missing from a new copy */
+  return out.sort((a,b)=>b.known-a.known);
+}
+let pendingImport=null;
+function guardedImport(p,txt,msg){
+  const m=sameTrips(p);
+  if(!m.length){importTripObject(p,msg).catch(()=>msg(importErr));return;}
+  pendingImport={p,txt,msg,m};const top=m[0];
+  openSheet(`<h3>הטיול הזה כבר קיים</h3>
+    <p>יש כבר טיול בשם <b>${esc(top.en.name)}</b>${top.known?` – ${top.known} מתוך ${top.total} התחנות והלינות בקובץ כבר נמצאות בו`:''}.</p>
+    ${top.partial?'<p class="warnline">זה נראה כמו קובץ עדכון: יש בו רק חלק מהטיול. טעינה כטיול חדש תיצור עותק חסר.</p>':''}
+    <div class="btns" style="flex-direction:column;align-items:stretch">
+      ${m.map((x,i)=>`<button class="b ${i===0?'p':''}" data-act="impUpdate" data-i="${i}" type="button">לעדכן את "${esc(x.en.name)}"${i===0&&top.partial?' (מומלץ)':''}</button>`).join('')}
+      <button class="b" data-act="impNew" type="button">ליצור טיול חדש בכל זאת</button></div>
+    <p class="locline">עדכון משלים את מה שחסר ומציג לבחירה פרטים שכתובים אחרת. ההערות, התמונות, המסמכים וההוצאות שלך לא משתנים.</p>`);
+}
 function openPasteTrip(){
   openSheet(`<h3>הדבקת טיול</h3><p class="locline">מדביקים כאן את מה שה-AI כתב לפי המדריך (אפשר עם הטקסט שמסביב – האפליקציה מוצאת את הטיול בתוכו).</p>
     <textarea id="pasteTrip" rows="10" dir="ltr"></textarea>
@@ -1220,7 +1244,8 @@ function openPasteTrip(){
 async function pasteTripGo(){
   const ta=document.getElementById('pasteTrip');const msg=t=>{const m=document.getElementById('importMsg');if(m)m.textContent=t;};
   if(!ta||!ta.value.trim()){msg('⚠ התיבה ריקה.');return;}
-  try{await importTripObject(parseTripText(ta.value),msg);}catch(err){msg(importErr);}
+  let p=null;try{p=parseTripText(ta.value);}catch(err){msg(importErr);return;}
+  guardedImport(p,ta.value,msg);
 }
 
 /* Days: add before or after the trip, edit name, city and type, delete an empty day */
@@ -3712,6 +3737,8 @@ document.addEventListener('click',x=>{
   else if(a==='homeTravel')openHome(t.dataset.which);
   else if(a==='docs')openDocs();
   else if(a==='calOpen')openCal();
+  else if(a==='impNew'){const q=pendingImport;pendingImport=null;if(q){closeSheet();importTripObject(q.p,t=>toast(t)).catch(()=>toast(importErr));}}
+  else if(a==='impUpdate'){const q=pendingImport;pendingImport=null;if(q){const x=q.m[+t.dataset.i];if(x){if(x.en.id!==activeId)switchTrip(x.en.id);updateFromFile({text:async()=>q.txt});}}}
   else if(a==='ciDone'){const e=ev(id);if(e){e.checkedIn=!e.checkedIn;e.updated=stamp();save();openDetails(id);render(true);}}
   else if(a==='ciCopy'){const e=ev(id);if(e){const c=S(e.checkinCode);try{navigator.clipboard.writeText(c).then(()=>toast('הקוד הועתק: '+c),()=>toast(c));}catch(x){toast(c);}}}
   else if(a==='ciBoard'){const e=ev(id);if(e){docScope='trip';docPreset={links:[{t:'event',id:e.id}],name:'כרטיס עלייה – '+S(e.flightNo||stopTitle(e))};docInput.click();}}
